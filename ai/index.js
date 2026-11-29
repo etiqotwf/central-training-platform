@@ -1,5 +1,5 @@
 'use strict';
-module.exports=function({app,db,q,one,all,auth,role,aiGenerate,flush=async()=>{},storeKnowledgeFile,readKnowledgeFile,knowledgeStorageInfo=()=>({configured:false,maxFileMb:0,mode:'unavailable'})}){
+module.exports=function({app,db,q,one,all,auth,role,aiGenerate,flush=async()=>{},storeKnowledgeFile,readKnowledgeFile,deleteKnowledgeFile,knowledgeStorageInfo=()=>({configured:false,maxFileMb:0,mode:'unavailable'})}){
  const provider=require('./provider');const crypto=require('crypto'),path=require('path'),zlib=require('zlib'),generate=aiGenerate||provider,{retrieve,chunks}=require('./knowledge');const buildRuleBasedPlan=require('./course-planner');const {chunkExtractedDocument}=require('./knowledge-workspace');const knowledgeEngine=require('./knowledge-engine');const {rankKnowledgeChunks,answerKnowledgeQuestion}=knowledgeEngine;
  db.exec(`CREATE TABLE IF NOT EXISTS ai_settings(id INTEGER PRIMARY KEY CHECK(id=1),enabled INTEGER NOT NULL DEFAULT 0,trainees_enabled INTEGER NOT NULL DEFAULT 0,trainers_enabled INTEGER NOT NULL DEFAULT 1,daily_requests INTEGER NOT NULL DEFAULT 20,daily_tokens INTEGER NOT NULL DEFAULT 150000,max_output INTEGER NOT NULL DEFAULT 2500);
  CREATE TABLE IF NOT EXISTS ai_course_settings(course_id INTEGER PRIMARY KEY REFERENCES courses(id) ON DELETE CASCADE,enabled INTEGER NOT NULL DEFAULT 0);
@@ -130,9 +130,13 @@ module.exports=function({app,db,q,one,all,auth,role,aiGenerate,flush=async()=>{}
    const file=await readKnowledgeFile(d.stored_name,d.original_name);res.set('Content-Type',d.mime_type||'application/octet-stream');res.set('Content-Disposition',`attachment; filename*=UTF-8''${encodeURIComponent(d.original_name)}`);res.set('Cache-Control','private, no-store');res.send(file.bytes||file);
  }));
  app.delete('/api/ai/knowledge/documents/:id',auth,role('admin'),wrap(async(req,res)=>{
-   const d=one('SELECT id FROM ai_knowledge_documents WHERE id=?',Number(req.params.id));if(!d)fail('المستند غير موجود.',404);
-   q('DELETE FROM ai_knowledge_chunks WHERE document_id=?',d.id);q("UPDATE ai_knowledge_documents SET status='archived',chunk_count=0,updated_at=CURRENT_TIMESTAMP WHERE id=?",d.id);knowledgeChunkCache.clear();await flush();
-   res.json({ok:true,message:'تمت إزالة فهرسة المستند من البحث. احتفظنا بالنسخة الأصلية وبياناتها لتتمكن من تنزيلها أو إعادة فهرستها لاحقاً.'});
+   const d=one('SELECT id,stored_name FROM ai_knowledge_documents WHERE id=?',Number(req.params.id));if(!d)fail('المرجع غير موجود.',404);
+   if(d.stored_name&&typeof deleteKnowledgeFile==='function'){
+     try{await deleteKnowledgeFile(d.stored_name);}catch(error){console.error('Knowledge source deletion failed:',error.message);fail('تعذر حذف النسخة الأصلية من التخزين. لم يتم حذف سجل المرجع أو فهرسته؛ راجع صلاحيات Google Drive ثم أعد المحاولة.',502);}
+   }
+   db.transaction(()=>{q('DELETE FROM ai_knowledge_chunks WHERE document_id=?',d.id);q('DELETE FROM ai_knowledge_documents WHERE id=?',d.id);})();
+   knowledgeChunkCache.clear();await flush();
+   res.json({ok:true,message:'تم حذف المرجع نهائياً من المكتبة وإزالة فهرسته وبياناته والنسخة الأصلية من التخزين.'});
  }));
  app.get('/api/ai/knowledge/conversations',auth,role('admin'),wrap((req,res)=>res.json(all('SELECT c.id,c.title,c.created_at,c.updated_at,(SELECT count(*) FROM ai_knowledge_messages m WHERE m.conversation_id=c.id) message_count FROM ai_knowledge_conversations c WHERE c.created_by=? ORDER BY c.updated_at DESC,c.id DESC LIMIT 50',req.session.user.id))));
  app.post('/api/ai/knowledge/conversations',auth,role('admin'),wrap(async(req,res)=>{const title=String(req.body?.title||'محادثة جديدة').trim().slice(0,140)||'محادثة جديدة';const r=q('INSERT INTO ai_knowledge_conversations(title,created_by) VALUES(?,?)',title,req.session.user.id);await flush();res.status(201).json({id:r.lastInsertRowid,title});}));

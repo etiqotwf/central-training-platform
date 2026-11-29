@@ -397,9 +397,29 @@ function answerKnowledgeQuestion({ question, mode = 'question', hits = [], allCh
     }
   } else {
     const article = parseArticleTarget(question);
-    blocks.push(article ? `نتائج البحث عن المادة ${article}` : 'النصوص الأكثر ارتباطاً بسؤالك');
-    blocks.push(excerptBlock(sentenceRows.slice(0, 8)));
-    blocks.push('طريقة الإجابة: محرك برمجي للبحث والاستخراج؛ النصوص المعروضة مقتبسة من المستندات مع مواضعها، ولا توجد صياغة حرة أو استنتاج غير مسنود.');
+    // Turn ranked source sentences into one readable, direct answer rather than a list of raw chunks.
+    const queryTerms = [...new Set(tokenize(question))];
+    const directRows = sentenceRows
+      .filter(row => row.score > 0 && (queryTerms.length <= 1 || row.score >= Math.max(1, queryTerms.length * 0.22)))
+      .slice(0, 7);
+    const compact = [];
+    const seenMeaning = new Set();
+    for (const row of directRows) {
+      const key = normalize(row.sentence).replace(/\s+/g, ' ').slice(0, 180);
+      if (seenMeaning.has(key)) continue;
+      seenMeaning.add(key);
+      compact.push(row);
+    }
+    blocks.push(article ? `الإجابة المستخرجة عن المادة ${article}` : 'الإجابة المباشرة من المرجع');
+    if (compact.length) {
+      blocks.push(compact.map(row => row.sentence).join('\n\n'));
+      blocks.push('المصدر وموضع الإجابة:\n' + [...new Set(compact.map(row => formatCitation(row.chunk)))].join('\n'));
+      if (compact.length < 3) blocks.push('ملاحظة: هذه هي المعلومات المباشرة التي عُثر عليها في النص المفهرس؛ إذا كان السؤال يتطلب تفصيلاً إضافياً فقد تحتاج إلى تحديد مصطلح أدق.');
+    } else {
+      blocks.push('لم يتضمن النص المسترجع جملة مكتملة تكفي لصياغة إجابة مباشرة. راجع الإحالات التالية أو جرّب صياغة السؤال بمصطلحات أقرب إلى ألفاظ المرجع.');
+      blocks.push(excerptBlock(sentenceRows.slice(0, 4)));
+    }
+    blocks.push('تم استخراج الإجابة آلياً من النصوص المطابقة باستخدام محرك بحث برمجي، دون استخدام نموذج لغوي أو إنشاء معلومات من خارج المرجع.');
   }
 
   const followUps = {

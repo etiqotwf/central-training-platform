@@ -13,6 +13,11 @@ const chatRoute = aiIndex.slice(chatStart, chatEnd);
 assert(!/\binvoke\s*\(/.test(chatRoute), 'Knowledge chat must not invoke an LLM');
 assert(!/provider\.|OPENAI_API_KEY|chat\/completions|embeddings/i.test(chatRoute), 'Knowledge route must not call external model services');
 assert(chatRoute.includes('answerKnowledgeQuestion') && chatRoute.includes('rankKnowledgeChunks'), 'Knowledge route must use the deterministic engine');
+const deleteRouteStart = aiIndex.indexOf("app.delete('/api/ai/knowledge/documents/:id'");
+const deleteRouteEnd = aiIndex.indexOf("app.get('/api/ai/knowledge/conversations'", deleteRouteStart);
+assert(deleteRouteStart >= 0 && deleteRouteEnd > deleteRouteStart, 'Permanent document delete route should exist');
+assert(aiIndex.slice(deleteRouteStart, deleteRouteEnd).includes('deleteKnowledgeFile'), 'Permanent delete must remove the original stored file');
+assert(aiIndex.slice(deleteRouteStart, deleteRouteEnd).includes('DELETE FROM ai_knowledge_documents'), 'Permanent delete must remove document metadata');
 
 assert.equal(engine.normalize('أحكام المناقصات ١٨٢ لسنة ٢٠١٨'), 'احكام المناقصات 182 لسنه 2018');
 assert.equal(engine.parseArticleTarget('ما نص المادة ١١؟'), '11');
@@ -38,6 +43,8 @@ assert(answer.grounded);
 assert(answer.answer.includes('صفحة 1'));
 assert.equal(answer.citations[0].id, '1');
 assert.equal(answer.engine, 'rule-based-bm25');
+assert(answer.answer.includes('الإجابة المباشرة من المرجع'), 'Question mode should provide a direct answer heading');
+assert(!answer.answer.includes('1. '), 'Question mode should not format the answer as a numbered list of raw snippets');
 assert.equal(engine.extractEntities(fixtures).articles.length > 0, true);
 
 const analysis = engine.answerKnowledgeQuestion({ question: 'الاعتماد المالي وإجراءات الطرح', mode: 'analysis', hits: articleHits, allChunks: fixtures });

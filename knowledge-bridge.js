@@ -53,4 +53,8 @@ async function download(id) {
   return { bytes: Buffer.from(result.base64, 'base64'), mime: result.mime, name: result.name };
 }
 
-module.exports = { configured, call, upload, download };
+async function remove(id) {
+  return call('knowledgeDelete', { id });
+}
+
+module.exports = { configured, call, upload, download, remove };

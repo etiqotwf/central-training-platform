@@ -246,7 +246,27 @@ module.exports = function ({ app, one, all, auth, role }) {
             learning_average: learningAverage,
             overall_average: allGrades.length ? Math.round(allGrades.reduce((a,b)=>a+b,0)/allGrades.length) : null,
             readiness: readiness ? 'مستعد مبدئيًا للانتقال للمستوى التالي' : 'يوصى باستكمال الدعم والمتابعة قبل الانتقال',
-            technical_opinion: opinion.length ? opinion.join('، ') : 'لا توجد بيانات كافية لتكوين رأي فني'
+            technical_opinion: opinion.length ? opinion.join('، ') : 'لا توجد بيانات كافية لتكوين رأي فني',
+            activity_log: {
+              tasks: activities.filter(a => a.kind === 'tasks').map(a => ({
+                title: a.title, status: work.some(w => Number(w.activity_id) === Number(a.id)) ? 'تم التنفيذ / التسليم' : 'لم يتم التسليم',
+                submissions: work.filter(w => Number(w.activity_id) === Number(a.id)).length,
+                reviewed: work.some(w => Number(w.activity_id) === Number(a.id) && (w.reviewed_at || (w.grade !== null && w.grade !== undefined)))
+              })),
+              assignments: activities.filter(a => a.kind === 'assignments').map(a => ({
+                title: a.title, status: work.some(w => Number(w.activity_id) === Number(a.id)) ? 'تم التسليم' : 'لم يتم التسليم',
+                submissions: work.filter(w => Number(w.activity_id) === Number(a.id)).length,
+                reviewed: work.some(w => Number(w.activity_id) === Number(a.id) && (w.reviewed_at || (w.grade !== null && w.grade !== undefined)))
+              })),
+              tests: tests.map(test => ({
+                title: test.title, status: test.submitted_at ? 'تم أداء الاختبار' : 'بدأ ولم يكتمل',
+                score_percent: Number(test.total_score) > 0 && test.score !== null ? Math.round(Number(test.score) / Number(test.total_score) * 100) : null
+              })),
+              videos: videos.map(video => ({
+                title: video.title, status: video.completed ? 'اكتملت المشاهدة' : video.watched_seconds > 0 ? 'بدأ المشاهدة' : 'لم تبدأ المشاهدة',
+                watched_percent: video.watched_percent
+              }))
+            }
           }
         };
       });

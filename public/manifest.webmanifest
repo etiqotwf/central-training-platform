@@ -1,8 +1,8 @@
 {
   "id": "/",
-  "name": "منصة الإدارة المركزية للتدريب",
-  "short_name": "منصة التدريب",
-  "description": "منصة الإدارة المركزية للتدريب والتعليم",
+  "name": "Central Training Platform — منصة الإدارة المركزية للتدريب",
+  "short_name": "Central Training",
+  "description": "Central Training Platform — منصة الإدارة المركزية للتدريب والتعليم",
   "lang": "ar",
   "dir": "rtl",
   "start_url": "/",

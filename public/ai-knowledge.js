@@ -39,7 +39,7 @@
       <label class="knowledge-doc-select"><input type="checkbox" data-knowledge-doc="${Number(doc.id)}" ${selected ? 'checked' : ''} ${indexed ? '' : 'disabled'}><span></span></label>
       <div class="knowledge-doc-icon">${doc.extension === 'pdf' ? 'PDF' : doc.extension.toUpperCase()}</div>
       <div class="knowledge-doc-info"><b title="${esc(doc.title)}">${esc(doc.title)}</b><small>${esc(doc.original_name)}</small><div class="knowledge-doc-meta"><span>${pages}</span><span>${Number(doc.chunk_count)} مقطع</span><span>${Number(doc.character_count).toLocaleString('ar-EG')} حرف</span></div><small>أضيف في ${esc(date)} · ${indexed ? 'مفهرس وقابل للبحث' : 'مؤرشف — غير مستخدم في البحث'}</small></div>
-      <div class="knowledge-doc-actions"><a class="tiny outline" href="/api/ai/knowledge/documents/${Number(doc.id)}/download" target="_blank" rel="noopener">فتح الملف</a>${indexed ? `<button class="tiny danger" type="button" data-knowledge-remove-doc="${Number(doc.id)}">إزالة الفهرسة</button>` : '<span class="knowledge-archived-tag">مؤرشف</span>'}</div>
+      <div class="knowledge-doc-actions"><a class="tiny outline" href="/api/ai/knowledge/documents/${Number(doc.id)}/download" target="_blank" rel="noopener">فتح الملف</a>${indexed ? `<button class="tiny danger" type="button" data-knowledge-remove-doc="${Number(doc.id)}">حذف المرجع نهائياً</button>` : '<span class="knowledge-archived-tag">مؤرشف</span>'}</div>
     </article>`;
   }
 
@@ -93,7 +93,7 @@
         </aside>
         <section class="knowledge-main panel"><div class="knowledge-main-head"><div><small>DOCUMENT Q&A</small><h3>اسأل الملفات وحلّلها</h3><p>الإجابات مبنية على البحث البرمجي والاستخراج المباشر من نص المستند، مع توثيق مواضع النتائج.</p></div><button class="outline" type="button" id="knowledgePrintAll" ${state.messages.length ? '' : 'disabled'}>طباعة المحادثة PDF</button></div>
           <div class="knowledge-chat-log" id="knowledgeChatLog" aria-live="polite">${chatMarkup()}</div>
-          <form id="knowledgeQuestionForm" class="knowledge-composer"><div class="knowledge-compose-top"><label for="knowledgeMode">طريقة العمل</label><select id="knowledgeMode" name="mode"><option value="question">سؤال وجواب</option><option value="analysis">تحليل احترافي</option><option value="summary">ملخص منظم</option><option value="extract">استخراج معلومات</option><option value="compare">مقارنة بين النصوص</option></select><span class="knowledge-scope" id="knowledgeScope">${esc(selectedLabel())}</span></div><textarea id="knowledgeQuestion" name="question" rows="3" maxlength="3000" placeholder="اكتب سؤالك عن الملفات… مثال: ما الشروط والمستندات المطلوبة للتعاقد؟" required></textarea><div class="knowledge-composer-footer"><small>تتم المعالجة داخل خادم المنصة دون إرسال المحتوى إلى نموذج لغوي خارجي ودون مفتاح API.</small><button class="primary" type="submit" id="knowledgeSend" ${notice || !state.documents.length ? 'disabled' : ''}>إرسال السؤال ✦</button></div><p class="error" id="knowledgeChatError" role="alert"></p></form>
+          <form id="knowledgeQuestionForm" class="knowledge-composer"><div class="knowledge-compose-top"><label for="knowledgeMode">طريقة العمل</label><select id="knowledgeMode" name="mode"><option value="question">سؤال وجواب</option><option value="analysis">تحليل احترافي</option><option value="summary">ملخص منظم</option><option value="extract">استخراج معلومات</option><option value="compare">مقارنة بين النصوص</option></select><span class="knowledge-scope" id="knowledgeScope">${esc(selectedLabel())}</span></div><textarea id="knowledgeQuestion" name="question" rows="3" maxlength="3000" placeholder="اسأل عن معلومة محددة في الكتاب… مثال: ما الشروط والمستندات المطلوبة للتعاقد؟" required></textarea><div class="knowledge-composer-footer"><small>تتم المعالجة داخل خادم المنصة دون إرسال المحتوى إلى نموذج لغوي خارجي ودون مفتاح API.</small><button class="primary" type="submit" id="knowledgeSend" ${notice || !state.documents.length ? 'disabled' : ''}>بحث في المرجع ↗</button></div><p class="error" id="knowledgeChatError" role="alert"></p></form>
         </section>
       </div>
       <div class="knowledge-security-note"><b>الخصوصية والمصادر:</b> هذه المكتبة متاحة لحساب المدير فقط. تُحفظ النصوص المستخرجة كمقاطع في قاعدة بيانات المنصة المتزامنة مع Google Sheets، وتخضع لتشفير التخزين إذا كان مفتاح تشفير Central مفعّلاً. لا ترفع مفاتيح API أو كلمات مرور أو بيانات شخصية غير لازمة.</div>`;
@@ -262,12 +262,12 @@
       }
       if (button.hasAttribute('data-knowledge-remove-doc')) {
         const id = Number(button.dataset.knowledgeRemoveDoc);
-        if (!confirm('إزالة فهرسة هذا المستند من مكتبة المعرفة؟ ستظل النسخة الأصلية محفوظة في مساحة الملفات.')) return;
+        if (!confirm('تأكيد الحذف النهائي؟ سيتم حذف المرجع من الفهرسة وقاعدة البيانات ومحاولة حذف النسخة الأصلية من Google Drive. لا يمكن التراجع عن هذه العملية.')) return;
         await request(`/documents/${id}`, { method: 'DELETE' });
         state.selectedDocuments = state.selectedDocuments.filter(x => x !== id);
         await refreshLists();
         renderWorkspace();
-        return showMessage('تمت إزالة فهرسة المستند.');
+        return showMessage('تم حذف المرجع نهائياً من مكتبة المعرفة والتخزين.');
       }
       if (button.hasAttribute('data-knowledge-follow')) { $('#knowledgeQuestion').value = button.dataset.knowledgeFollow; $('#knowledgeQuestion').focus(); return; }
       if (button.hasAttribute('data-knowledge-prompt')) { $('#knowledgeQuestion').value = button.dataset.knowledgePrompt; $('#knowledgeQuestion').focus(); return; }

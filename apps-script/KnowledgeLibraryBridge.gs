@@ -126,6 +126,20 @@ function doPost(e) {
       });
     }
 
+    if (p.action === 'knowledgeDelete') {
+      var deleteId = String(p.id || '');
+      if (!deleteId) throw new Error('Missing file ID.');
+      var deleteFile = DriveApp.getFileById(deleteId);
+      var deleteParents = deleteFile.getParents();
+      var deleteInside = false;
+      while (deleteParents.hasNext()) {
+        if (deleteParents.next().getId() === folder.getId()) { deleteInside = true; break; }
+      }
+      if (!deleteInside) throw new Error('File is outside the Knowledge folder.');
+      deleteFile.setTrashed(true);
+      return knowledgeJson_({ success: true, deleted: true });
+    }
+
     if (p.action !== 'knowledgeUpload') {
       throw new Error('Unknown Knowledge Bridge action.');
     }

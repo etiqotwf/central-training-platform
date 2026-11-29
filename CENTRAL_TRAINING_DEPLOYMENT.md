@@ -1,21 +1,14 @@
-# تحويل المنصة إلى الإدارة المركزية للتدريب
+# Central Training Platform — Render deployment
 
-تم تحويل الهوية الظاهرة إلى:
-1. وزارة الموارد المائية والري
-2. الهيئة المصرية العامة لمشروعات الصرف
-3. منصة الإدارة المركزية للتدريب
+## اسم التطبيق
+تم توحيد اسم التطبيق الظاهر في عنوان المتصفح وبيانات PWA وبيانات الحزمة إلى **Central Training Platform**.
 
-## Google Sheets
-معرّف قاعدة Google Sheets الجديدة:
-`1XX20LVRFvfjIjc1HMR1HfcS4uGa1fjUS3ui4l_m2knM`
+## عنوان سجل Deploy في Render
+النص `Update British Institute Project` الظاهر أعلى صفحة تفاصيل Deploy هو عنوان/رسالة الـ Git commit الذي أنشأ عملية النشر، وليس عنوان التطبيق الذي يرسله `server.js` أو `package.json`. لا يمكن تغيير رسالة Commit قديم من ملفات المشروع. لكي يظهر الاسم المطلوب في عملية النشر التالية، استخدم رسالة Commit جديدة مثل:
 
-الملف يحتوي مبدئياً على `Sheet1`. نظام قاعدة البيانات الأساسي في المنصة ينشئ/يستخدم تبويبات الجداول المطلوبة تلقائياً عند المزامنة، لذلك لا يتم إجبار كل بيانات النظام على Sheet1 واحد.
+`Central Training Platform: performance intelligence and deterministic knowledge search`
 
-### مهم على Render
-اضبط Environment Variable:
-`GOOGLE_SHEETS_SPREADSHEET_ID=1XX20LVRFvfjIjc1HMR1HfcS4uGa1fjUS3ui4l_m2knM`
+إذا كان المقصود اسم الخدمة نفسها في Render، غيّره من **Render Dashboard → الخدمة → Settings → Name** إلى `central-training-platform`. اسم الخدمة الظاهر في breadcrumb بالصورة يبدو بالفعل `central-training-platform`.
 
-ويجب مشاركة ملف Google Sheets الجديد بصلاحية Editor مع البريد الموجود في ملف Google Service Account المستخدم على Render، وإلا ستفشل الكتابة حتى لو كان المعرّف صحيحاً.
-
-## الشعار
-تم تضمين ملف الشعار المرسل في `public/central-training-logo-source.png`، وعرضه داخل المنصة بقص الجزء السفلي بصرياً حتى لا تظهر عبارة «مركز تدريب الصرف بطنطا»، مع الإبقاء على المصدر الأصلي داخل المشروع.
+## تحديث جسر حذف مكتبة المعرفة
+إذا كانت المكتبة تستخدم `KNOWLEDGE_SCRIPT_URL`، افتح مشروع Google Apps Script المرتبط، حدّث محتواه من `apps-script/KnowledgeLibraryBridge.gs`، ثم أنشئ Deploy جديد من نوع Web App وحدّث نسخة النشر الحالية. هذا يضيف إجراء `knowledgeDelete` الذي ينقل الملف الأصلي إلى سلة مهملات مجلد المعرفة. لا تحذف بيانات السكريبت أو المجلد.

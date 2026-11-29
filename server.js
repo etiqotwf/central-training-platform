@@ -1028,8 +1028,18 @@ async function readKnowledgeFile(storedName,originalName){
   const target=path.resolve(uploadDir,safe);if(!target.startsWith(path.resolve(uploadDir)+path.sep))throw new Error('Invalid stored file path.');
   return {bytes:fs.readFileSync(target),name:originalName||safe};
 }
+async function deleteKnowledgeFile(storedName){
+  const stored=String(storedName||'');
+  if(!stored)return;
+  if(stored.startsWith('drive-sa:')){const drive=await knowledgeDriveClient();await drive.files.delete({fileId:stored.slice(8)});return;}
+  if(stored.startsWith('knowledge-drive:')){await knowledgeBridge.remove(stored.slice('knowledge-drive:'.length));return;}
+  if(stored.startsWith('drive:')){throw new Error('المرجع محفوظ في جسر الأرشيف القديم؛ لا توجد صلاحية حذف مفعلة لهذا النوع من التخزين.');}
+  const safe=path.basename(stored);if(!safe||safe!==stored)throw new Error('Invalid stored file path.');
+  const target=path.resolve(uploadDir,safe);if(!target.startsWith(path.resolve(uploadDir)+path.sep))throw new Error('Invalid stored file path.');
+  fs.rmSync(target,{force:true});
+}
 
-require('./ai')({app,db,q,one,all,auth,role,flush:flushGoogleSheetsWrites,storeKnowledgeFile,readKnowledgeFile,knowledgeStorageInfo});
+require('./ai')({app,db,q,one,all,auth,role,flush:flushGoogleSheetsWrites,storeKnowledgeFile,readKnowledgeFile,deleteKnowledgeFile,knowledgeStorageInfo});
 require('./adaptive')({app,db,q,one,all,auth,role});
 require('./trainee-performance-report')({app,one,all,auth,role});
 require('./intelligence')({app,db,q,one,all,auth});
