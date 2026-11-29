@@ -27,11 +27,12 @@
 1. افتح Apps Script وأنشئ مشروعًا مستقلًا للمكتبة.
 2. انسخ محتوى `apps-script/KnowledgeLibraryBridge.gs` إلى ملف `Code.gs`.
 3. في Project Settings > Script Properties أضف:
-   - `KNOWLEDGE_BRIDGE_SECRET`: مفتاح عشوائي جديد بطول 32 حرفًا على الأقل.
+   - `KNOWLEDGE_BRIDGE_SECRET`: نفس المفتاح الموجود في Render بطول 32 حرفًا على الأقل.
    - `KNOWLEDGE_FOLDER_ID`: `1RZj8hHu8-Xz7tzqH_lM7QSUmHVhh8B9T`.
+   - الكود المحدّث يثبت هذا المجلد كوجهة وحيدة حتى لو كانت هناك قيمة قديمة خاطئة في Script Properties.
 4. شغّل `knowledgeAuthorize` مرة واحدة ووافق على صلاحيات Drive.
-5. Deploy > New deployment > Web app، اختر Execute as: Me وWho has access: Anyone، ثم Deploy.
-6. ضع رابط `/exec` في Render `KNOWLEDGE_SCRIPT_URL`، والمفتاح نفسه في Render `KNOWLEDGE_BRIDGE_SECRET`.
+5. إذا كان هذا المشروع منشوراً بالفعل: Deploy > Manage deployments > Edit (القلم) > Version: New version > Deploy. احتفظ بنفس رابط `/exec`. إذا لم يكن منشوراً من قبل، أنشئ Web app deployment واختر Execute as: Me وWho has access: Anyone.
+6. تأكد أن حساب Execute as لديه صلاحية Editor على مجلد Knowledge. اترك `KNOWLEDGE_SCRIPT_URL` و`KNOWLEDGE_BRIDGE_SECRET` الحاليين في Render كما هما ما داما يشيران إلى هذا المشروع والمفتاح الصحيح.
 
 ## سلوك الكود بعد التحديث
 
@@ -41,7 +42,7 @@
 - السجلات القديمة بعلامة `drive:` تظل قابلة للتنزيل عبر جسر الأرشيف القديم.
 - في وضع الإنتاج، رفع مستندات مكتبة المعرفة يتطلب جسر المكتبة المخصص؛ لا يجري تحويلها تلقائيًا إلى مجلد الأرشيف أو إلى حساب الخدمة. يمكن لحساب الخدمة أن يبقى مستخدمًا لتنزيل السجلات القديمة ذات البادئة `drive-sa:`.
 - يظل `ARCHIVE_DRIVE_FOLDER_ID` و`GOOGLE_SERVICE_ACCOUNT_FILE` كما هما لصفحة استعراض الأرشيف الحالية. اجعل `ARCHIVE_DRIVE_FOLDER_ID` مساويًا لمجلد الأرشيف `1oUZcQ1QplQ9oRnwi1hcqtzQMqg-heIB0` إن لم يكن مضبوطًا بالفعل. لا تحذف أو تغيّر `GOOGLE_SHEETS_SPREADSHEET_ID` أو `DATA_ENCRYPTION_KEY` أو مفاتيح Supabase.
-- اتصال مكتبة المعرفة عبر Apps Script محدود بـ 8 MB للملف الواحد. ملف القانون المرسل سابقًا أصغر من ذلك.
+- مكتبة المعرفة تدعم الآن ملفات حتى 100 MB. الملفات الأكبر من 8 MB تستخدم جلسة Google Drive Resumable Upload: ينشئ Apps Script جلسة الرفع بهوية حساب النشر، ثم ينقل خادم Central الملف إلى الجلسة على دفعات 8 MB. كما يدعم التنزيل والحذف للملفات الكبيرة.
 
 ## أمان
 

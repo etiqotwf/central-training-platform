@@ -28,6 +28,7 @@ global.fetch = async (url, options = {}) => {
   if (payload.action === 'platformUpload') response = { success: true, id: 'archive-file-1', url: 'https://drive.google.com/file/d/archive-file-1/view' };
   else if (payload.action === 'platformDownload') response = { success: true, name: 'archive.pdf', mime: 'application/pdf', base64: Buffer.from('archive').toString('base64') };
   else if (payload.action === 'knowledgeUpload') response = { success: true, id: 'knowledge-file-1', url: 'https://drive.google.com/file/d/knowledge-file-1/view' };
+  else if (payload.action === 'knowledgeFileAccess') response = { success: true, id: payload.id, name: 'law.pdf', mime: 'application/pdf', size: 9, accessToken: 'test-token' };
   else if (payload.action === 'knowledgeDownload') response = { success: true, name: 'law.pdf', mime: 'application/pdf', base64: Buffer.from('knowledge').toString('base64') };
   else response = { success: true };
   return new Response(JSON.stringify(response), { status: 200, headers: { 'Content-Type': 'application/json' } });
@@ -51,7 +52,7 @@ global.fetch = async (url, options = {}) => {
 
   assert(requests.some(x => x.url.includes('/ArchiveTest/') && x.payload.action === 'platformUpload'));
   assert(requests.some(x => x.url.includes('/KnowledgeTest/') && x.payload.action === 'knowledgeUpload'));
-  assert(requests.every(x => x.url.includes('/ArchiveTest/') ? ['platformUpload','platformDownload'].includes(x.payload.action) : ['knowledgeUpload','knowledgeDownload'].includes(x.payload.action)));
+  assert(requests.every(x => x.url.includes('/ArchiveTest/') ? ['platformUpload','platformDownload'].includes(x.payload.action) : ['knowledgeUpload','knowledgeDownload','knowledgeFileAccess'].includes(x.payload.action)));
 
   // Backward compatibility for existing Render setups using the former shared variable names.
   delete process.env.ARCHIVE_SCRIPT_URL;

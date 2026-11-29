@@ -39,7 +39,7 @@
       <label class="knowledge-doc-select"><input type="checkbox" data-knowledge-doc="${Number(doc.id)}" ${selected ? 'checked' : ''} ${indexed ? '' : 'disabled'}><span></span></label>
       <div class="knowledge-doc-icon">${doc.extension === 'pdf' ? 'PDF' : doc.extension.toUpperCase()}</div>
       <div class="knowledge-doc-info"><b title="${esc(doc.title)}">${esc(doc.title)}</b><small>${esc(doc.original_name)}</small><div class="knowledge-doc-meta"><span>${pages}</span><span>${Number(doc.chunk_count)} مقطع</span><span>${Number(doc.character_count).toLocaleString('ar-EG')} حرف</span></div><small>أضيف في ${esc(date)} · ${indexed ? 'مفهرس وقابل للبحث' : 'مؤرشف — غير مستخدم في البحث'}</small></div>
-      <div class="knowledge-doc-actions"><a class="tiny outline" href="/api/ai/knowledge/documents/${Number(doc.id)}/download" target="_blank" rel="noopener">فتح الملف</a>${indexed ? `<button class="tiny danger" type="button" data-knowledge-remove-doc="${Number(doc.id)}">حذف المرجع نهائياً</button>` : '<span class="knowledge-archived-tag">مؤرشف</span>'}</div>
+      <div class="knowledge-doc-actions"><a class="tiny outline" href="/api/ai/knowledge/documents/${Number(doc.id)}/download" target="_blank" rel="noopener">فتح الملف</a><button class="tiny danger" type="button" data-knowledge-remove-doc="${Number(doc.id)}">حذف المرجع نهائياً</button></div>
     </article>`;
   }
 
@@ -133,7 +133,7 @@
     if (!['pdf', 'docx', 'txt', 'md'].includes(extension)) throw new Error('الأنواع المدعومة: PDF وDOCX وTXT وMD.');
     const maxMb = Number(state.status?.max_file_mb) || 0;
     if (!maxMb) throw new Error('تخزين الملفات غير مهيأ على الخادم.');
-    if (file.size > maxMb * 1024 * 1024) throw new Error(`الحد الأقصى الحالي ${maxMb} ميجابايت. فعّل حساب خدمة Google Drive للملفات الأكبر.`);
+    if (file.size > Math.min(maxMb, 100) * 1024 * 1024) throw new Error(`الحد الأقصى الحالي ${maxMb} ميجابايت.`);
     if (!file.size) throw new Error('الملف فارغ.');
     state.uploading = true;
     const input = $('#knowledgeFile'), status = $('#knowledgeUploadState'), progress = $('#knowledgeUploadProgress');

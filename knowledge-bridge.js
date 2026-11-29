@@ -44,14 +44,61 @@ async function call(action, data = {}, requestId = crypto.randomUUID()) {
 }
 
 async function upload(name, mime, base64) {
-  const result = await call('knowledgeUpload', { name, mime, base64 });
-  return { id: result.id, url: result.url };
+  const bytes = Buffer.from(String(base64 || ''), 'base64');
+  if (!bytes.length || bytes.length > 100 * 1024 * 1024) throw new Error('الحد الأقصى لمكتبة المعرفة 100 ميجابايت.');
+  // الملفات الصغيرة تستمر عبر المسار الحالي. الملفات الكبيرة تستخدم Drive resumable upload
+  // بحيث لا تمر كتلة 100MB داخل طلب Apps Script واحد.
+  if (bytes.length <= 8 * 1024 * 1024) {
+    const result = await call('knowledgeUpload', { name, mime, base64 });
+    return { id: result.id, url: result.url };
+  }
+  const session = await call('knowledgeCreateUploadSession', { name, mime, size: bytes.length });
+  const uploadUrl = String(session.uploadUrl || '');
+  let parsed;
+  try { parsed = new URL(uploadUrl); } catch { throw new Error('لم يرجع Google Drive رابط جلسة رفع صالحاً.'); }
+  if (parsed.protocol !== 'https:' || !/(^|\.)googleapis\.com$/.test(parsed.hostname)) throw new Error('رابط جلسة Google Drive غير صالح.');
+  const chunkSize = 8 * 1024 * 1024;
+  let offset = 0;
+  while (offset < bytes.length) {
+    const endExclusive = Math.min(offset + chunkSize, bytes.length);
+    const chunk = bytes.subarray(offset, endExclusive);
+    const response = await fetch(uploadUrl, {
+      method: 'PUT',
+      headers: {
+        Authorization: `Bearer ${session.accessToken}`,
+        'Content-Type': mime || 'application/octet-stream',
+        'Content-Length': String(chunk.length),
+        'Content-Range': `bytes ${offset}-${endExclusive - 1}/${bytes.length}`
+      },
+      body: chunk,
+      signal: AbortSignal.timeout(180000)
+    });
+    if (response.status === 308) { offset = endExclusive; continue; }
+    if (response.status === 200 || response.status === 201) {
+      const file = await response.json();
+      if (!file.id) throw new Error('اكتمل الرفع دون استلام معرّف الملف من Google Drive.');
+      return { id: file.id, url: file.webViewLink || `https://drive.google.com/file/d/${file.id}/view` };
+    }
+    const detail = (await response.text().catch(() => '')).slice(0, 500);
+    throw new Error(`فشل رفع مكتبة المعرفة إلى Google Drive (HTTP ${response.status}): ${detail}`);
+  }
+  throw new Error('انتهى الرفع دون تأكيد نهائي من Google Drive.');
 }
 
 async function download(id) {
-  const result = await call('knowledgeDownload', { id });
-  return { bytes: Buffer.from(result.base64, 'base64'), mime: result.mime, name: result.name };
+  const access = await call('knowledgeFileAccess', { id });
+  if (Number(access.size) <= 8 * 1024 * 1024) {
+    const result = await call('knowledgeDownload', { id });
+    return { bytes: Buffer.from(result.base64, 'base64'), mime: result.mime, name: result.name };
+  }
+  const response = await fetch(`https://www.googleapis.com/drive/v3/files/${encodeURIComponent(id)}?alt=media`, {
+    headers: { Authorization: `Bearer ${access.accessToken}` },
+    signal: AbortSignal.timeout(180000)
+  });
+  if (!response.ok) throw new Error(`تعذر تنزيل ملف المعرفة من Google Drive (HTTP ${response.status}).`);
+  return { bytes: Buffer.from(await response.arrayBuffer()), mime: access.mime, name: access.name };
 }
+
 
 async function remove(id) {
   return call('knowledgeDelete', { id });

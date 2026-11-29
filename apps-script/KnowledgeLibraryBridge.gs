@@ -6,16 +6,23 @@
 // KNOWLEDGE_BRIDGE_SECRET
 // KNOWLEDGE_FOLDER_ID
 
-var KNOWLEDGE_MAX_FILE_BYTES = 8 * 1024 * 1024;
+var KNOWLEDGE_MAX_FILE_BYTES = 100 * 1024 * 1024;
+var KNOWLEDGE_SMALL_PAYLOAD_BYTES = 8 * 1024 * 1024;
 var KNOWLEDGE_MAX_PAYLOAD_CHARS = 12000000;
+// المجلد المعتمد حصرياً لمكتبة المعرفة. لا نعتمد على Script Property قديم
+// قد يشير إلى مجلد/حساب آخر.
+var KNOWLEDGE_FIXED_FOLDER_ID = '1RZj8hHu8-Xz7tzqH_lM7QSUmHVhh8B9T';
 
 function doGet() {
   try {
     var folder = knowledgeFolder_();
     return knowledgeJson_({
       success: true,
-      service: 'Central Knowledge Drive Bridge',
-      folder: folder.getName()
+      service: 'Central Training Platform - Knowledge Drive Bridge',
+      folder: folder.getName(),
+      folderId: folder.getId(),
+      scriptId: ScriptApp.getScriptId(),
+      executionAccount: Session.getEffectiveUser().getEmail()
     });
   } catch (error) {
     return knowledgeJson_({
@@ -86,10 +93,42 @@ function doPost(e) {
 
     if (p.action === 'knowledgeHealth') {
       return knowledgeJson_({
-        success: true,
-        folder: folder.getName(),
-        folderId: folder.getId()
+        success: true, service: 'Central Training Platform Knowledge',
+        folder: folder.getName(), folderId: folder.getId(),
+        scriptId: ScriptApp.getScriptId(),
+        executionAccount: Session.getEffectiveUser().getEmail()
       });
+    }
+
+    // جلسة رفع Resumable: Apps Script ينشئ الجلسة بهوية مالك النشر،
+    // ثم ينقل خادم Central الملف مباشرة إلى Google على دفعات 8MB.
+    if (p.action === 'knowledgeCreateUploadSession') {
+      var uploadName = String(p.name || 'document').replace(/[\\/:*?"<>|]/g, '_').slice(0, 180);
+      var uploadSize = Number(p.size || 0);
+      if (!uploadName || !uploadSize || uploadSize > KNOWLEDGE_MAX_FILE_BYTES) throw new Error('الحد الأقصى لمكتبة المعرفة 100 ميجابايت.');
+      var uploadMime = String(p.mime || 'application/octet-stream').slice(0, 150);
+      var token = ScriptApp.getOAuthToken();
+      var init = UrlFetchApp.fetch('https://www.googleapis.com/upload/drive/v3/files?uploadType=resumable&fields=id,name,webViewLink', {
+        method: 'post', contentType: 'application/json', muteHttpExceptions: true,
+        headers: { Authorization: 'Bearer ' + token, 'X-Upload-Content-Type': uploadMime, 'X-Upload-Content-Length': String(uploadSize) },
+        payload: JSON.stringify({ name: uploadName, mimeType: uploadMime, parents: [folder.getId()] })
+      });
+      var initCode = init.getResponseCode();
+      var initHeaders = init.getAllHeaders();
+      var sessionUrl = initHeaders.Location || initHeaders.location || '';
+      if (initCode < 200 || initCode >= 300 || !sessionUrl) throw new Error('تعذر إنشاء جلسة رفع Google Drive: ' + init.getContentText().slice(0, 500));
+      return knowledgeJson_({ success: true, uploadUrl: String(sessionUrl), accessToken: token });
+    }
+
+    // منح الخادم تصريح تنزيل مؤقت للملفات الأكبر من 8MB بعد التحقق من المجلد.
+    if (p.action === 'knowledgeFileAccess') {
+      var accessId = String(p.id || '');
+      if (!accessId) throw new Error('Missing file ID.');
+      var accessFile = DriveApp.getFileById(accessId);
+      var accessParents = accessFile.getParents(); var accessInside = false;
+      while (accessParents.hasNext()) { if (accessParents.next().getId() === folder.getId()) { accessInside = true; break; } }
+      if (!accessInside) throw new Error('File is outside the Knowledge folder.');
+      return knowledgeJson_({ success: true, accessToken: ScriptApp.getOAuthToken(), id: accessId, name: accessFile.getName(), mime: accessFile.getMimeType(), size: accessFile.getSize() });
     }
 
     if (p.action === 'knowledgeDownload') {
@@ -114,8 +153,8 @@ function doPost(e) {
         throw new Error('File is outside the Knowledge folder.');
       }
 
-      if (file.getSize() > KNOWLEDGE_MAX_FILE_BYTES) {
-        throw new Error('File exceeds the 8 MB download limit.');
+      if (file.getSize() > KNOWLEDGE_SMALL_PAYLOAD_BYTES) {
+        throw new Error('Large files must use the secure Drive download stream.');
       }
 
       return knowledgeJson_({
@@ -174,17 +213,17 @@ function doPost(e) {
 
     var estimatedBytes = Math.floor(base64.length * 3 / 4);
 
-    if (estimatedBytes > KNOWLEDGE_MAX_FILE_BYTES + 3) {
-      throw new Error('Maximum Knowledge file size is 8 MB.');
+    if (estimatedBytes > KNOWLEDGE_SMALL_PAYLOAD_BYTES + 3) {
+      throw new Error('الملفات الأكبر من 8MB يجب رفعها عبر جلسة الرفع المباشر حتى 100MB.');
     }
 
     var bytes = Utilities.base64Decode(base64);
 
     if (
       !bytes.length ||
-      bytes.length > KNOWLEDGE_MAX_FILE_BYTES
+      bytes.length > KNOWLEDGE_SMALL_PAYLOAD_BYTES
     ) {
-      throw new Error('Maximum Knowledge file size is 8 MB.');
+      throw new Error('الملفات الأكبر من 8MB يجب رفعها عبر جلسة الرفع المباشر حتى 100MB.');
     }
 
     var mime = String(
@@ -228,18 +267,28 @@ function knowledgeAuthorize() {
 }
 
 function knowledgeFolder_() {
-  var id = String(
-    PropertiesService.getScriptProperties()
-      .getProperty('KNOWLEDGE_FOLDER_ID') || ''
-  ).trim();
-
-  if (!id) {
-    throw new Error(
-      'Set KNOWLEDGE_FOLDER_ID in this Apps Script project.'
-    );
+  // المعرّف المؤكد من مالك المنصة هو المصدر الوحيد للحقيقة.
+  // نقرأ الخاصية القديمة للتشخيص فقط ولا نسمح لها بتغيير وجهة الرفع.
+  var configuredId = String(PropertiesService.getScriptProperties().getProperty('KNOWLEDGE_FOLDER_ID') || '').trim();
+  if (configuredId && configuredId !== KNOWLEDGE_FIXED_FOLDER_ID) {
+    console.warn('KNOWLEDGE_FOLDER_ID mismatch; fixed platform folder will be used.');
   }
+  return DriveApp.getFolderById(KNOWLEDGE_FIXED_FOLDER_ID);
+}
 
-  return DriveApp.getFolderById(id);
+
+function diagnoseKnowledgeDestination() {
+  var folder = knowledgeFolder_();
+  var report = {
+    service: 'Central Training Platform - Knowledge Library',
+    executionAccount: Session.getEffectiveUser().getEmail(),
+    folderName: folder.getName(),
+    folderId: folder.getId(),
+    folderUrl: folder.getUrl(),
+    scriptId: ScriptApp.getScriptId()
+  };
+  Logger.log(JSON.stringify(report, null, 2));
+  return report;
 }
 
 function knowledgeJson_(value) {

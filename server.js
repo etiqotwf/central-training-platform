@@ -986,7 +986,7 @@ require('./print-reports')({app,one,all,auth});
 function knowledgeServiceAccount(){ return libraryDriveCredentials(); }
 function knowledgeStorageInfo(){
   const hasBridgeConfig=Boolean(process.env.KNOWLEDGE_SCRIPT_URL||process.env.KNOWLEDGE_BRIDGE_SECRET);
-  if(knowledgeBridge.configured())return {configured:true,mode:'google-drive-knowledge-apps-script',maxFileMb:8};
+  if(knowledgeBridge.configured())return {configured:true,mode:'google-drive-knowledge-apps-script-resumable',maxFileMb:100};
   if(hasBridgeConfig)return {configured:false,mode:'incomplete-knowledge-bridge',maxFileMb:0,error:'أكمل KNOWLEDGE_SCRIPT_URL وKNOWLEDGE_BRIDGE_SECRET معًا.'};
   if(production)return {configured:false,mode:'knowledge-bridge-required',maxFileMb:0,error:'يلزم إعداد جسر Google Apps Script المخصص لمكتبة المعرفة.'};
   try{if(knowledgeServiceAccount())return {configured:true,mode:'google-drive-service-account',maxFileMb:50};}
@@ -1009,7 +1009,7 @@ async function storeKnowledgeFile({name,mimeType,base64}){
     const uploaded=await drive.files.create({requestBody:{name:`knowledge_${Date.now()}_${safeName}`,mimeType:mimeType||'application/octet-stream',parents:[process.env.GOOGLE_DRIVE_UPLOAD_FOLDER_ID||DRIVE_FOLDER_ID]},media:{mimeType:mimeType||'application/octet-stream',body:require('stream').Readable.from(bytes)},fields:'id,name'});
     return `drive-sa:${uploaded.data.id}`;
   }
-  if(info.mode==='google-drive-knowledge-apps-script'){
+  if(info.mode==='google-drive-knowledge-apps-script-resumable'||info.mode==='google-drive-knowledge-apps-script'){
     const uploaded=await knowledgeBridge.upload(name,mimeType,base64);return `knowledge-drive:${uploaded.id}`;
   }
   const ext=path.extname(String(name||'')).slice(0,12).replace(/[^.\w-]/g,'');
