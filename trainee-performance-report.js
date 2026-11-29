@@ -182,25 +182,71 @@ module.exports = function ({ app, one, all, auth, role }) {
           .map(item => item.score_percent);
         const allGrades = [...gradedWork, ...testGrades, ...videoGrades];
 
+        const submittedActivityIds = new Set(work.map(item => Number(item.activity_id)));
+        const reviewedSubmissions = work.filter(item => item.reviewed_at || (item.grade !== null && item.grade !== undefined));
+        const testScores = tests.filter(item => item.score !== null && Number(item.total_score) > 0)
+          .map(item => Number(item.score) / Number(item.total_score) * 100);
+        const videoStarted = videos.filter(video => video.watched_seconds > 0);
+        const videoCompleted = videos.filter(video => !!video.completed);
+        const attendanceTotal = attendance.length;
+        const attended = attendanceSummary.present + attendanceSummary.late;
+        const watchedPercentages = videos.filter(video => video.duration_seconds > 0)
+          .map(video => Math.min(100, Number(video.watched_seconds || 0) / Number(video.duration_seconds) * 100));
+        const videoAnswerAttempts = videos.reduce((sum, video) =>
+          sum + video.questions.reduce((n, question) => n + question.attempts_count, 0), 0);
+        const videoCorrectAnswers = videos.reduce((sum, video) =>
+          sum + video.questions.reduce((n, question) => n + question.correct_attempts, 0), 0);
+        const engagementScoreParts = [];
+        if (attendanceTotal) engagementScoreParts.push(attended / attendanceTotal * 100);
+        if (videos.length) engagementScoreParts.push(videoCompleted.length / videos.length * 100);
+        if (activities.length) engagementScoreParts.push(submittedActivityIds.size / activities.length * 100);
+        const engagementScore = engagementScoreParts.length
+          ? Math.round(engagementScoreParts.reduce((a,b)=>a+b,0) / engagementScoreParts.length)
+          : null;
+        const learningEvidence = [...testScores,
+          ...videos.filter(video => video.score_percent !== null).map(video => video.score_percent)];
+        const learningAverage = learningEvidence.length
+          ? Math.round(learningEvidence.reduce((a,b)=>a+b,0) / learningEvidence.length)
+          : null;
+        const opinion = [];
+        if (attendanceTotal && attended / attendanceTotal >= 0.85) opinion.push('الانتظام في الحضور جيد');
+        else if (attendanceTotal) opinion.push('يحتاج إلى تحسين الانتظام في الحضور');
+        if (activities.length && submittedActivityIds.size / activities.length >= 0.8) opinion.push('الالتزام بتسليم التكليفات جيد');
+        else if (activities.length) opinion.push('يوصى بمتابعة تسليم التكليفات');
+        if (learningAverage !== null && learningAverage >= 75) opinion.push('مؤشرات الاستيعاب والتقييمات إيجابية');
+        else if (learningAverage !== null) opinion.push('يحتاج إلى دعم إضافي لترسيخ نواتج التعلم');
+        if (!attendanceTotal && !activities.length && !tests.length && !videos.length)
+          opinion.push('الأدلة المسجلة غير كافية لإصدار تقدير موثوق');
+        const readiness = learningAverage !== null && learningAverage >= 70 &&
+          (!attendanceTotal || attended / attendanceTotal >= 0.75) &&
+          (!activities.length || submittedActivityIds.size / activities.length >= 0.7);
         return {
           ...course,
           programs,
-          work,
-          tests,
-          attendance,
-          attendance_summary: attendanceSummary,
-          videos,
           summary: {
-            activities: activities.length,
-            submissions: work.length,
-            graded_submissions: gradedWork.length,
+            assigned_activities: activities.length,
+            submitted_activities: submittedActivityIds.size,
+            unsubmitted_activities: Math.max(0, activities.length - submittedActivityIds.size),
+            total_submissions: work.length,
+            reviewed_submissions: reviewedSubmissions.length,
+            pending_review_submissions: Math.max(0, work.length - reviewedSubmissions.length),
+            test_count: all(`SELECT COUNT(*) n FROM training_activities WHERE course_id=? AND kind='tests'`, course.id)[0]?.n || 0,
             test_attempts: tests.length,
+            average_test_score: testScores.length ? Math.round(testScores.reduce((a,b)=>a+b,0)/testScores.length) : null,
             video_count: videos.length,
-            videos_started: videos.filter(video => video.watched_seconds > 0).length,
-            video_questions: videos.reduce((sum, video) => sum + video.questions.length, 0),
-            average_grade: allGrades.length
-              ? Math.round(allGrades.reduce((sum, grade) => sum + grade, 0) / allGrades.length * 100) / 100
-              : null
+            videos_started: videoStarted.length,
+            videos_completed: videoCompleted.length,
+            average_video_watch_percent: watchedPercentages.length ? Math.round(watchedPercentages.reduce((a,b)=>a+b,0)/watchedPercentages.length) : null,
+            video_answer_attempts: videoAnswerAttempts,
+            video_correct_answers: videoCorrectAnswers,
+            attendance_total: attendanceTotal,
+            attendance_rate: attendanceTotal ? Math.round(attended / attendanceTotal * 100) : null,
+            attendance_summary: attendanceSummary,
+            engagement_score: engagementScore,
+            learning_average: learningAverage,
+            overall_average: allGrades.length ? Math.round(allGrades.reduce((a,b)=>a+b,0)/allGrades.length) : null,
+            readiness: readiness ? 'مستعد مبدئيًا للانتقال للمستوى التالي' : 'يوصى باستكمال الدعم والمتابعة قبل الانتقال',
+            technical_opinion: opinion.length ? opinion.join('، ') : 'لا توجد بيانات كافية لتكوين رأي فني'
           }
         };
       });

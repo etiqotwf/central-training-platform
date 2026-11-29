@@ -24,7 +24,7 @@ app.use(helmet({ contentSecurityPolicy: false }));
 app.use(express.json({ limit: "150mb" }));
 app.use(express.urlencoded({ extended: false }));
 app.use(session({
-  name: "british.sid",
+  name: "central.sid",
   secret: SESSION_SECRET,
   resave: false,
   saveUninitialized: false,

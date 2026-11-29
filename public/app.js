@@ -294,7 +294,7 @@ function dashboard(data){
  const trainerRows=(cache.trainers||[]).map(t=>{const assigned=cache.courses.filter(c=>String(c.trainer_id||"")===String(t.id));return {...t,count:assigned.length,students:assigned.reduce((n,c)=>n+(Number(c.trainee_count)||0),0)}}).sort((a,b)=>b.students-a.students||b.count-a.count).slice(0,5);
  if(me.role!=="admin")return `${head("الرئيسية",me.role==="trainee"?"مساحتك التدريبية — تابع دوراتك وجلساتك من مكان واحد":"ملخص التدريب")}
  <section class="panel trainee-home-panel"><div class="section-heading"><div><h2>${me.role==="trainer"?"دوراتك الحالية":"دوراتي التدريبية"}</h2><p>${me.role==="trainer"?"الدورات المسندة إليك ومتابعة المتدربين":"الدورات التي تم تسجيلك بها رسميًا"}</p></div><span class="status-pill">${cache.courses.length} ${cache.courses.length===1?"دورة":"دورات"}</span></div>
- ${cache.courses.length?`<div class="cards">${cache.courses.map(courseCard).join("")}</div>`:`<div class="trainee-empty-state"><div class="trainee-empty-icon">▣</div><h3>لا توجد دورات مرتبطة بحسابك حتى الآن</h3><p>عند تسجيلك في دورة من إدارة المعهد، ستظهر هنا تفاصيلها والمحاضر والجلسات والمواد التدريبية المرتبطة بها.</p><div class="trainee-next-step"><strong>ماذا أفعل الآن؟</strong><span>تواصل مع إدارة المعهد للتأكد من ربط حسابك بملف المتدرب وتسجيلك في الدورة الصحيحة.</span></div></div>`}</section>
+ ${cache.courses.length?`<div class="cards">${cache.courses.map(courseCard).join("")}</div>`:`<div class="trainee-empty-state"><div class="trainee-empty-icon">▣</div><h3>لا توجد دورات مرتبطة بحسابك حتى الآن</h3><p>عند تسجيلك في دورة من الإدارة المركزية للتدريب، ستظهر هنا تفاصيلها والمحاضر والجلسات والمواد التدريبية المرتبطة بها.</p><div class="trainee-next-step"><strong>ماذا أفعل الآن؟</strong><span>تواصل مع الإدارة المركزية للتدريب للتأكد من ربط حسابك بملف المتدرب وتسجيلك في الدورة الصحيحة.</span></div></div>`}</section>
  ${me.role==="trainee"?`<div class="trainee-quick-links"><button class="panel trainee-quick-link" data-page="sessions"><span>▣</span><strong>الجلسات التدريبية</strong><small>مواعيد وروابط الجلسات المسجلة</small></button><button class="panel trainee-quick-link" data-page="library"><span>▤</span><strong>المكتبة التدريبية</strong><small>الوصول إلى المواد التدريبية المتاحة</small></button><button class="panel trainee-quick-link" data-page="tasks"><span>✓</span><strong>المهام</strong><small>متابعة الأنشطة المطلوبة منك</small></button></div>`:""}
  <footer class="dashboard-footer">الإدارة المركزية للتدريب · منصة التدريب والتعليم</footer>`;
  const metrics=[
@@ -452,55 +452,52 @@ document.addEventListener('submit',async e=>{if(e.target.id!=="contactMessageFor
 document.addEventListener("click",e=>{const report=e.target.closest("[data-trainee-report]");if(report)openTraineePerformanceReport(Number(report.dataset.traineeReport),report.dataset.courseId?Number(report.dataset.courseId):null);});
 async function openTraineePerformanceReport(id,courseId=null){
  const root=$('#modalRoot');
- root.innerHTML=`<div class="modal-shade"><div class="modal modal-wide"><div class="modal-head"><div><h2>ملف أداء المتدرب</h2><p class="muted">${courseId?`تقرير الدورة رقم ${courseId} فقط`:"التقرير الشامل لجميع الدورات"} · جارٍ قراءة السجلات الفعلية.</p></div><button class="outline" data-close>إغلاق ×</button></div><div id="traineePerformanceBody"></div></div></div>`;
+ root.innerHTML=`<div class="modal-shade"><div class="modal modal-wide"><div class="modal-head"><div><h2>ملف أداء المتدرب</h2><p class="muted">${courseId?`تقرير الدورة رقم ${courseId} فقط`:"التقرير الشامل لجميع الدورات"} · ملخص مهني للمؤشرات المسجلة.</p></div><button class="outline" data-close>إغلاق ×</button></div><div id="traineePerformanceBody"></div></div></div>`;
  try{
   const data=await api(`/trainees/${id}/performance-report${courseId?`?course_id=${courseId}`:""}`),t=data.trainee,body=$('#traineePerformanceBody');
-  const dt=value=>{if(!value)return '—';const date=new Date(String(value).replace(' ','T'));return Number.isNaN(date.getTime())?esc(value):date.toLocaleString('ar-EG',{timeZone:'Africa/Cairo'})};
-  const table=(headers,rows,empty='لا توجد سجلات محفوظة.')=>`<div class="table-wrap"><table><thead><tr>${headers.map(x=>`<th>${x}</th>`).join('')}</tr></thead><tbody>${rows||`<tr><td colspan="${headers.length}">${empty}</td></tr>`}</tbody></table></div>`;
-  const courses=data.courses.map(course=>`<section class="panel trainee-report-course">
-   <h3>${esc(course.title)}</h3>
-   <p class="muted">${esc(course.starts_on||'—')} إلى ${esc(course.ends_on||'—')} · البرامج: ${esc((course.programs||[]).map(p=>p.title).join('، ')||'—')}</p>
-   <div class="meta">
-    <span>تسليمات: ${course.summary.submissions}</span>
-    <span>محاولات اختبارات: ${course.summary.test_attempts}</span>
-    <span>فيديوهات بدأها: ${course.summary.videos_started}/${course.summary.video_count}</span>
-    <span>متوسط الأداء: ${course.summary.average_grade===null?'—':course.summary.average_grade+'%'}</span>
-    <span>حضور ${course.attendance_summary.present} · غياب ${course.attendance_summary.absent} · تأخير ${course.attendance_summary.late}</span>
-   </div></section>`).join('');
-  const work=data.courses.flatMap(c=>(c.work||[]).map(x=>({...x,course_title:c.title})));
-  const tests=data.courses.flatMap(c=>(c.tests||[]).map(x=>({...x,course_title:c.title})));
-  const attendance=data.courses.flatMap(c=>(c.attendance||[]).map(x=>({...x,course_title:c.title})));
-  const videos=data.courses.flatMap(c=>(c.videos||[]).map(x=>({...x,course_title:c.title})));
-  const workRows=work.map(x=>`<tr><td>${esc(x.course_title)}</td><td>${x.kind==='tasks'?'مهمة':'واجب'}</td><td>${esc(x.title)}</td><td>${dt(x.submitted_at)}</td><td>${x.grade===null?'لم ترصد':esc(x.grade)}</td><td>${esc(x.feedback||'—')}</td><td>${esc(x.file_name||x.answer||'—')}</td></tr>`).join('');
-  const testRows=tests.map(x=>`<tr><td>${esc(x.course_title)}</td><td>${esc(x.title)}</td><td>#${x.attempt_id}</td><td>${dt(x.started_at)}</td><td>${dt(x.submitted_at)}</td><td>${x.score===null?'لم ترصد':esc(x.score)+' / '+esc(x.total_score)}</td><td>${esc(x.status||'—')}</td><td>${x.questions.length?`صحيح ${x.correct_count} · خطأ ${x.wrong_count}`:esc(x.feedback||x.file_name||'—')}</td></tr>`).join('');
-  const attendanceRows=attendance.map(x=>`<tr><td>${esc(x.course_title)}</td><td>${esc(x.date)}</td><td>${esc(x.status)}</td></tr>`).join('');
-  const videoSections=videos.map(video=>`<section class="panel">
-   <h4>${esc(video.title)} <span class="muted">— ${esc(video.course_title)}</span></h4>
-   <div class="meta"><span>المشاهدة: ${video.watched_percent}%</span><span>الوقت المشاهد: ${Math.round(video.watched_seconds/60)} دقيقة</span><span>آخر مشاهدة: ${dt(video.last_watched_at)}</span><span>الأسئلة: ${video.questions.length}</span><span>الدرجة: ${video.possible_points?`${video.awarded_points} / ${video.possible_points}`:'—'}</span></div>
-   ${video.questions.length?video.questions.map((q,i)=>`<div class="trainee-video-question"><p><strong>س${i+1} (${Math.floor(q.at_seconds)} ثانية):</strong> ${esc(q.question)}</p><p>الدرجة: ${q.points_awarded} / ${q.points} · المحاولات: ${q.attempts_count} · الإجابات الصحيحة: ${q.correct_attempts}</p>
-   ${q.attempts.map((a,j)=>`<p class="muted">محاولة ${j+1}: ${esc(a.answer_text||'—')} · ${a.is_correct?'صحيحة':'خاطئة'} · ${a.points_awarded} درجة · ${dt(a.attempted_at)}</p>`).join('')||'<p class="muted">لم تتم الإجابة عن السؤال.</p>'}</div>`).join(''):'<p class="muted">لا توجد أسئلة لهذا الفيديو.</p>'}
-  </section>`).join('');
-  const testDetails=tests.filter(x=>x.questions.length).map(x=>`<section class="panel"><h4>${esc(x.title)} — ${esc(x.course_title)} — المحاولة #${x.attempt_id}</h4>${x.questions.map((q,i)=>`<p><strong>س${i+1}:</strong> ${esc(q.question)}<br>إجابة المتدرب: ${esc(q.answer_text||'لم تتم الإجابة')} · الصحيحة: ${esc(q.correct_text||'—')} · ${q.correct?'صحيح':'غير صحيح'}</p>`).join('')}</section>`).join('');
+  const escv=v=>v===null||v===undefined?'—':esc(String(v));
+  const cards=(items)=>`<div class="grid grid-3 trainee-report-metrics">${items.map(([label,value])=>`<div class="panel"><div class="muted">${label}</div><h3>${value}</h3></div>`).join('')}</div>`;
+  const courseSections=data.courses.map(c=>{
+   const s=c.summary||{},att=s.attendance_summary||{};
+   return `<section class="panel trainee-report-course"><h3>${escv(c.title)}</h3>
+    <p class="muted">${escv(c.starts_on)} إلى ${escv(c.ends_on)} · البرامج: ${escv((c.programs||[]).map(p=>p.title).join('، ')||'—')}</p>
+    <h4>الالتزام بالتكليفات</h4>${cards([
+     ['تكليفات مسندة',escv(s.assigned_activities)],['تم التسليم',escv(s.submitted_activities)],['لم يتم التسليم',escv(s.unsubmitted_activities)],
+     ['تسليمات تمت مراجعتها',escv(s.reviewed_submissions)],['تسليمات بانتظار المراجعة',escv(s.pending_review_submissions)]
+    ])}
+    <h4>التقييمات والاختبارات</h4>${cards([
+     ['اختبارات متاحة',escv(s.test_count)],['محاولات الاختبار',escv(s.test_attempts)],['متوسط نتائج الاختبارات',s.average_test_score===null?'—':`${s.average_test_score}%`],
+     ['متوسط الأداء العام',s.overall_average===null?'—':`${s.overall_average}%`],['مؤشر الاستيعاب',s.learning_average===null?'—':`${s.learning_average}%`]
+    ])}
+    <h4>الحضور والمشاركة في المحتوى</h4>${cards([
+     ['نسبة الحضور',s.attendance_rate===null?'—':`${s.attendance_rate}%`],
+     ['حاضر',escv(att.present)],['متأخر',escv(att.late)],['غائب',escv(att.absent)],
+     ['فيديوهات بدأ مشاهدتها',`${escv(s.videos_started)} / ${escv(s.video_count)}`],
+     ['فيديوهات مكتملة',escv(s.videos_completed)],['متوسط متابعة الفيديو',s.average_video_watch_percent===null?'—':`${s.average_video_watch_percent}%`],
+     ['محاولات التفاعل مع أسئلة الفيديو',escv(s.video_answer_attempts)],['إجابات صحيحة على أسئلة الفيديو',escv(s.video_correct_answers)],
+     ['مؤشر التفاعل العام',s.engagement_score===null?'—':`${s.engagement_score}%`]
+    ])}
+    <h4>الرأي الفني المبني على السجلات</h4><p>${escv(s.technical_opinion)}</p>
+    <p><strong>تقدير الاستعداد:</strong> ${escv(s.readiness)}</p>
+   </section>`;
+  }).join('');
   body.innerHTML=`<div id="traineeReportPrint">
-   <header class="trainee-report-header"><h1>منصة الإدارة المركزية للتدريب</h1><h2>تقرير أداء المتدرب</h2><p><strong>${esc(t.name)}</strong> · ${esc(t.phone||'—')} · ${esc(t.email||'—')} · ${esc(t.department||'—')}</p><p>تاريخ إنشاء التقرير: ${dt(data.generated_at)}</p></header>
-   <h3>ملخص الأداء حسب الدورة</h3>${courses||'<p>لا توجد دورات مسجل بها المتدرب.</p>'}
-   <h3>المهام والواجبات والتسليمات</h3>${table(['الدورة','النوع','النشاط','تاريخ التسليم','الدرجة','ملاحظات المدرب','الإجابة / الملف'],workRows)}
-   <h3>الاختبارات والمحاولات</h3>${table(['الدورة','الاختبار','المحاولة','البدء','التسليم','الدرجة','الحالة','النتيجة'],testRows)}${testDetails?`<h4>تفاصيل إجابات الاختبارات</h4>${testDetails}`:''}
-   <h3>الفيديوهات التعليمية وإجابات الأسئلة</h3>${videoSections||'<p>لا توجد فيديوهات مرتبطة بدورات هذا المتدرب.</p>'}
-   <h3>الحضور والغياب والتأخير</h3>${table(['الدورة','التاريخ','الحالة'],attendanceRows)}
-  </div><div class="modal-actions">${courseId?`<button class="outline" id="showAllTraineeCourses">عرض ملف الأداء الشامل لكل الدورات</button>`:`<button class="outline" id="showCurrentTraineeCourse" disabled>عرض جميع الدورات</button>`}<button class="primary" id="printTraineeReport">طباعة / حفظ PDF</button><button class="outline" data-close>إغلاق التقرير</button></div>`;
+   <header class="trainee-report-header"><h1>منصة الإدارة المركزية للتدريب</h1><h2>التقرير المهني لأداء المتدرب</h2>
+   <p><strong>${escv(t.name)}</strong> · ${escv(t.department||'—')}</p><p>تاريخ إنشاء التقرير: ${new Date(data.generated_at).toLocaleString('ar-EG',{timeZone:'Africa/Cairo'})}</p>
+   <p class="muted">يعرض هذا التقرير مؤشرات إجمالية فقط، ولا يعيد تفاصيل الأنشطة أو الأسئلة أو إجابات المتدرب.</p></header>
+   ${courseSections||'<p>لا توجد دورات مسجل بها المتدرب.</p>'}
+   <p class="muted">ملاحظة منهجية: المؤشرات والرأي الفني مستخرجان من السجلات المتاحة بالنظام. غياب البيانات لا يعني ضعف الأداء، ولا يُعد تقدير الاستعداد قرارًا نهائيًا دون مراجعة المدرب.</p>
+  </div><div class="modal-actions">${courseId?`<button class="outline" id="showAllTraineeCourses">عرض ملف الأداء الشامل لكل الدورات</button>`:''}<button class="primary" id="printTraineeReport">طباعة / حفظ PDF</button><button class="outline" data-close>إغلاق التقرير</button></div>`;
   $('#showAllTraineeCourses')?.addEventListener('click',()=>openTraineePerformanceReport(id));
   $('#printTraineeReport').onclick=()=>{
    const win=window.open('','_blank');if(!win)return showMessage('اسمح بالنوافذ المنبثقة لطباعة التقرير.');
-   win.document.write(`<!doctype html><html lang="ar" dir="rtl"><head><meta charset="utf-8"><title>تقرير ${esc(t.name)}</title><style>body{font-family:Arial,sans-serif;padding:24px;color:#111}h1,h2,h3,h4{margin:18px 0 8px}table{width:100%;border-collapse:collapse;margin:10px 0 22px}th,td{border:1px solid #aaa;padding:7px;text-align:right;font-size:12px;vertical-align:top}.trainee-report-header{text-align:center;border-bottom:2px solid #333;padding-bottom:12px}.panel{border:1px solid #ccc;padding:10px;margin:10px 0;break-inside:avoid}.meta{display:flex;gap:12px;flex-wrap:wrap;font-size:12px}.trainee-video-question{border-top:1px solid #ddd;padding:5px 0}p{line-height:1.6}button{display:none}@media print{body{padding:8mm}h3{break-after:avoid}}</style></head><body>${$('#traineeReportPrint').innerHTML}<script>window.onload=()=>window.print()<\/script></body></html>`);
+   win.document.write(`<!doctype html><html lang="ar" dir="rtl"><head><meta charset="utf-8"><title>تقرير ${escv(t.name)}</title><style>body{font-family:Arial,sans-serif;padding:24px;color:#111}h1,h2,h3,h4{margin:18px 0 8px}.panel{border:1px solid #ccc;padding:12px;margin:12px 0;break-inside:avoid}.grid{display:grid;grid-template-columns:repeat(3,1fr);gap:8px}.meta{display:flex;gap:12px;flex-wrap:wrap}.muted{color:#555}.trainee-report-header{text-align:center;border-bottom:2px solid #333;padding-bottom:12px}.modal-actions,button{display:none}@media print{body{padding:8mm}}</style></head><body>${$('#traineeReportPrint').innerHTML}<script>window.onload=()=>window.print()<\/script></body></html>`);
    win.document.close();
   };
  }catch(error){const target=$('#traineePerformanceBody');if(target)target.innerHTML=`<p class="error">تعذر تحميل التقرير: ${esc(error.message)}</p>`}
 }
 
-
-
-// Interactive library video controls (merged from British library module).
+// Interactive library video controls.
 document.addEventListener("click",e=>{
  const editLibrary=e.target.closest("[data-edit-library]");
  if(editLibrary){e.preventDefault();openLibraryEditor(Number(editLibrary.dataset.editLibrary));return;}
