@@ -83,7 +83,7 @@ const moduleForApi = pathName => {
   if (/^\/(tasks|assignments|tests)/.test(p)) return 'activities';
   if (/evaluation|rating/.test(p)) return 'evaluations';
   if (/^\/(library|training-plan)/.test(p)) return 'library';
-  if (/^\/(archive|sheet-)/.test(p)) return 'archive';
+  if (/^\/(archive|sheet-|external-sheets|target-groups)/.test(p)) return 'archive';
   if (/^\/facebook-courses/.test(p)) return 'gallery';
   if (/^\/(ai|adaptive|learning-path|learning-lab)/.test(p)) return 'ai';
   if (/^\/(notifications|chat)/.test(p)) return 'notifications';

@@ -213,3 +213,21 @@ CREATE TABLE IF NOT EXISTS platform_permissions (
   PRIMARY KEY(module_key, role)
 );
 `);
+
+// Targeted trainee cohorts: saved names are re-resolved against their selected live Google Sheet.
+db.exec(`
+CREATE TABLE IF NOT EXISTS target_group_members (
+ id INTEGER PRIMARY KEY AUTOINCREMENT,
+ group_key TEXT NOT NULL CHECK(group_key IN ('technicians','new_engineers')),
+ entered_name TEXT NOT NULL,
+ source_id INTEGER NOT NULL REFERENCES external_sheet_sources(id) ON DELETE CASCADE,
+ gid INTEGER NOT NULL,
+ header_row INTEGER NOT NULL DEFAULT 1,
+ created_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP,
+ UNIQUE(group_key, entered_name, source_id, gid)
+);
+CREATE INDEX IF NOT EXISTS idx_target_group_members_group ON target_group_members(group_key, created_at DESC);
+`);
+
+const targetMemberColumns = db.prepare('PRAGMA table_info(target_group_members)').all().map(c => c.name);
+if (!targetMemberColumns.includes('matched_name')) db.exec("ALTER TABLE target_group_members ADD COLUMN matched_name TEXT DEFAULT ''");
