@@ -231,3 +231,5 @@ CREATE INDEX IF NOT EXISTS idx_target_group_members_group ON target_group_member
 
 const targetMemberColumns = db.prepare('PRAGMA table_info(target_group_members)').all().map(c => c.name);
 if (!targetMemberColumns.includes('matched_name')) db.exec("ALTER TABLE target_group_members ADD COLUMN matched_name TEXT DEFAULT ''");
+if (!targetMemberColumns.includes('normalized_name')) db.exec("ALTER TABLE target_group_members ADD COLUMN normalized_name TEXT DEFAULT ''");
+if (!targetMemberColumns.includes('mapping_json')) db.exec("ALTER TABLE target_group_members ADD COLUMN mapping_json TEXT DEFAULT '{}'");

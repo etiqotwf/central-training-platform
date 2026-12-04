@@ -977,7 +977,7 @@ app.delete("/api/library/:id",auth,role("admin"),(req,res)=>{const r=one("SELECT
 
 require('./admin-edit')({app,db,q,one,all,auth,role});
 require('./platform-chat')({app,db,q,one,all,auth,role});
-require('./learning')({app,db,q,one,all,auth,role});
+require('./learning')({app,db,q,one,all,auth,role,flush:flushGoogleSheetsWrites});
 require('./print-reports')({app,one,all,auth});
 
 // Dedicated storage adapter for the AI knowledge library.
