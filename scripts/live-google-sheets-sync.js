@@ -62,6 +62,7 @@ let initialized = false;
 let writeVersion = 0;
 let persistedVersion = 0;
 let persistenceError = null;
+let intentionalBulkDeletePending = false;
 let lastErrorAt = 0;
 let refreshTimer = null;
 let refreshRunning = false;
@@ -361,7 +362,7 @@ function buildPayload(tables) {
   });
 }
 
-function checkSnapshotSafety(payload) {
+function checkSnapshotSafety(payload, { allowBulkDelete = false } = {}) {
   const userTable = payload.find(p => p.table === 'users');
   const userIndex = userTable?.values?.[0]?.indexOf('username') ?? -1;
   const userCount = userIndex < 0 ? 0 : userTable.values.slice(1).filter(row => String(row[userIndex] ?? '').trim() !== '').length;
@@ -370,7 +371,7 @@ function checkSnapshotSafety(payload) {
   }
 
   const currentTotal = payload.reduce((sum, p) => sum + Math.max(0, p.values.length - 1), 0);
-  if (lastLoadedRecordCount >= 20 && currentTotal < lastLoadedRecordCount * 0.5 && !ALLOW_BULK_DELETE) {
+  if (lastLoadedRecordCount >= 20 && currentTotal < lastLoadedRecordCount * 0.5 && !ALLOW_BULK_DELETE && !allowBulkDelete) {
     throw new Error(`Google Sheets write blocked: record count dropped unexpectedly from ${lastLoadedRecordCount} to ${currentTotal}. Review the database first. For an intentional bulk deletion only, set GOOGLE_SHEETS_ALLOW_BULK_DELETE=true temporarily.`);
   }
   return { currentTotal };
@@ -411,7 +412,7 @@ function scheduleGoogleSheetsSync() {
   if (timer.unref) timer.unref();
 }
 
-async function syncNow() {
+async function syncNow({ allowBulkDelete = false } = {}) {
   if (!configured) throw new Error(credential.error || 'Google Sheets is not configured.');
   if (!initialized) throw new Error('Google Sheets sync blocked: authoritative data has not been loaded.');
   if (running) { rerun = true; return; }
@@ -426,7 +427,7 @@ async function syncNow() {
     await ensureMetaSheet(api, sheetMap);
 
     const payload = buildPayload(tables);
-    const { currentTotal } = checkSnapshotSafety(payload);
+    const { currentTotal } = checkSnapshotSafety(payload, { allowBulkDelete: allowBulkDelete || intentionalBulkDeletePending });
     const savedAt = new Date().toISOString();
     const metaValues = [
       ['table', 'row_count', 'sync_version', 'saved_at'],
@@ -443,6 +444,7 @@ async function syncNow() {
     lastLoadedRecordCount = currentTotal;
     lastLoadedCounts = new Map(payload.map(item => [item.table, item.values.length - 1]));
     persistedVersion = Math.max(persistedVersion, syncVersion);
+    if (allowBulkDelete || intentionalBulkDeletePending) intentionalBulkDeletePending = false;
     persistenceError = null;
     lastSyncedAt = savedAt;
     if (writeVersion === syncVersion) dirty = false;
@@ -520,7 +522,8 @@ async function initializeGoogleSheetsStore() {
   console.log(`[Google Sheets] Loaded and validated ${lastLoadedRecordCount} records across ${tables.length} tables.`);
 }
 
-async function flushGoogleSheetsWrites() {
+async function flushGoogleSheetsWrites({ allowBulkDelete = false } = {}) {
+  if (allowBulkDelete) intentionalBulkDeletePending = true;
   if (!configured) {
     if (process.env.NODE_ENV === 'production') throw Error(credential.error || 'Google Sheets persistence is not configured.');
     return;
@@ -532,7 +535,7 @@ async function flushGoogleSheetsWrites() {
   while (persistedVersion < target) {
     if (Date.now() > deadline) throw Error('Persistence acknowledgement timed out.');
     if (!running) {
-      try { await syncNow(); }
+      try { await syncNow({ allowBulkDelete }); }
       catch (error) { throw Error(`Google Sheets persistence failed: ${error.message}`); }
       if (persistenceError) throw Error(`Google Sheets persistence failed: ${persistenceError.message}`);
     } else await new Promise(resolve => setTimeout(resolve, 50));
