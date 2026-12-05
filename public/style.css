@@ -813,3 +813,6 @@ body{font-weight:600;color:#203e34;line-height:1.8}h1,h2,h3,h4,strong,b{font-wei
 .target-group-actions{display:flex;gap:8px;align-items:center;flex-wrap:wrap}
 .target-group-toolbar{align-items:center}
 @media(max-width:760px){.target-group-actions{width:100%}.target-group-actions>*{flex:1;text-align:center}}
+
+/* Target groups: compact name-list controls */
+.target-name-tools{display:flex;align-items:center;justify-content:space-between;gap:12px;flex-wrap:wrap;margin-top:8px}.target-name-tools button{white-space:nowrap}.target-names-field textarea{min-height:110px;line-height:1.9}
