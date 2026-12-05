@@ -798,3 +798,18 @@ body{font-weight:600;color:#203e34;line-height:1.8}h1,h2,h3,h4,strong,b{font-wei
 .target-name-variants{display:flex;flex-wrap:wrap;gap:6px;align-items:center;margin-top:10px;padding:9px 10px;border-radius:10px;background:#f5f8fc}.target-name-variants strong{width:100%;font-size:10px;color:#647991}.target-name-variants span{font-size:11px;font-weight:700;color:#315f8e;background:#fff;border:1px solid #e1e9f2;padding:5px 8px;border-radius:8px}
 .target-person-meta{display:flex;gap:7px;flex-wrap:wrap;margin-top:10px}.target-person-meta span{font-size:10px;color:#526b84;background:#f2f6fa;border-radius:7px;padding:6px 8px}.target-person-meta b{color:#314d6b}.target-course-alias{color:#6d89a5!important}
 @media(max-width:900px){.target-map-grid{grid-template-columns:repeat(2,minmax(0,1fr))}.target-map-title{align-items:flex-start;flex-direction:column}}
+
+/* Target cohorts: readable vertical trainee register */
+.target-group-results{display:flex!important;flex-direction:column!important;gap:16px!important}
+.target-trainee-card{width:100%;padding:20px 22px;border-radius:16px;border-color:#dce5e2;box-shadow:0 4px 14px rgba(20,55,45,.045)}
+.target-trainee-top{padding-bottom:12px;border-bottom:1px solid #edf1ef;gap:12px}
+.target-trainee-identity h3{font-size:17px;line-height:1.7;color:#173f35}
+.target-trainee-identity small{font-size:12px}
+.target-match-score,.target-person-meta,.target-name-variants,.target-candidates{font-size:12px}
+.target-courses{margin-top:14px;padding-top:10px}
+.target-course-row{padding:12px 8px;gap:14px}
+.target-course-row strong{font-size:14px;line-height:1.7}
+.target-course-row small{font-size:12px;line-height:1.7}
+.target-group-actions{display:flex;gap:8px;align-items:center;flex-wrap:wrap}
+.target-group-toolbar{align-items:center}
+@media(max-width:760px){.target-group-actions{width:100%}.target-group-actions>*{flex:1;text-align:center}}
