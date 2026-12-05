@@ -366,6 +366,7 @@ app.post("/api/login", async (req, res) => {
   req.session.regenerate(err => {
     if (err) return res.status(500).json({ error: "تعذر إنشاء جلسة دخول." });
     req.session.user = safeUser(u);
+    req.session.cookie.maxAge = req.body?.remember ? 1000 * 60 * 60 * 24 * 30 : 1000 * 60 * 60 * 8;
     res.json({ user: req.session.user });
   });
 });

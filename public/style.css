@@ -816,3 +816,8 @@ body{font-weight:600;color:#203e34;line-height:1.8}h1,h2,h3,h4,strong,b{font-wei
 
 /* Target groups: compact name-list controls */
 .target-name-tools{display:flex;align-items:center;justify-content:space-between;gap:12px;flex-wrap:wrap;margin-top:8px}.target-name-tools button{white-space:nowrap}.target-names-field textarea{min-height:110px;line-height:1.9}
+
+/* Remember-me control on the public login card */
+.remember-login{display:flex!important;align-items:center;gap:10px;font-size:13px;color:#35564d;margin:8px 0 14px;cursor:pointer}.remember-login input{width:17px;height:17px;accent-color:#164b3f;margin:0}
+.target-group-actions [data-target-clear-saved]{border-color:#e6b7b2;color:#a33d35}
+.target-group-actions [data-target-clear-saved]:hover{background:#fff2f0}
