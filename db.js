@@ -1,235 +1,63 @@
-const Database = require("better-sqlite3");
-// SQLite is an in-memory query engine/cache only. Durable application data lives in Google Sheets.
-const db = new Database(":memory:");
-db.pragma("journal_mode = WAL");
-db.pragma("foreign_keys = ON");
-db.exec(`
-CREATE TABLE IF NOT EXISTS users (
-  id INTEGER PRIMARY KEY AUTOINCREMENT,
-  username TEXT NOT NULL UNIQUE,
-  password_hash TEXT NOT NULL,
-  password_display TEXT NOT NULL DEFAULT '',
-  role TEXT NOT NULL CHECK(role IN ('admin','trainer','trainee')),
-  display_name TEXT NOT NULL,
-  created_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP
-);
-CREATE TABLE IF NOT EXISTS trainees (
-  id INTEGER PRIMARY KEY AUTOINCREMENT,
-  name TEXT NOT NULL,
-  phone TEXT DEFAULT '',
-  email TEXT DEFAULT '',
-  department TEXT DEFAULT '',
-  user_id INTEGER UNIQUE REFERENCES users(id) ON DELETE SET NULL,
-  created_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP
-);
-CREATE TABLE IF NOT EXISTS trainers (
-  id INTEGER PRIMARY KEY AUTOINCREMENT,
-  name TEXT NOT NULL,
-  specialty TEXT DEFAULT '',
-  phone TEXT DEFAULT '',
-  email TEXT DEFAULT '',
-  user_id INTEGER UNIQUE REFERENCES users(id) ON DELETE SET NULL,
-  created_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP
-);
-CREATE TABLE IF NOT EXISTS courses (
-  id INTEGER PRIMARY KEY AUTOINCREMENT,
-  title TEXT NOT NULL,
-  description TEXT DEFAULT '',
-  trainer_id INTEGER REFERENCES trainers(id) ON DELETE SET NULL,
-  starts_on TEXT DEFAULT '',
-  ends_on TEXT DEFAULT '',
-  capacity INTEGER NOT NULL DEFAULT 0,
-  public_registration_enabled INTEGER NOT NULL DEFAULT 1,
-  test_url TEXT DEFAULT '',
-  test_enabled INTEGER NOT NULL DEFAULT 0,
-  test_password TEXT DEFAULT '',
-  evaluation_url TEXT DEFAULT '',
-  evaluation_enabled INTEGER NOT NULL DEFAULT 0,
-  created_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP
-);
-CREATE TABLE IF NOT EXISTS course_applications (
-  id INTEGER PRIMARY KEY AUTOINCREMENT,
-  applicant_name TEXT NOT NULL,
-  email TEXT NOT NULL,
-  phone TEXT NOT NULL,
-  attachment_name TEXT DEFAULT '',
-  attachment_mime TEXT DEFAULT '',
-  attachment_data TEXT DEFAULT '',
-  course_id INTEGER NOT NULL REFERENCES courses(id) ON DELETE CASCADE,
-  status TEXT NOT NULL DEFAULT 'pending' CHECK(status IN ('pending','approved','rejected')),
-  trainee_id INTEGER REFERENCES trainees(id) ON DELETE SET NULL,
-  admin_note TEXT DEFAULT '',
-  created_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP,
-  updated_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP
-);
-CREATE INDEX IF NOT EXISTS idx_course_applications_status ON course_applications(status, created_at DESC);
-CREATE TABLE IF NOT EXISTS enrollments (
-  id INTEGER PRIMARY KEY AUTOINCREMENT,
-  course_id INTEGER NOT NULL REFERENCES courses(id) ON DELETE CASCADE,
-  trainee_id INTEGER NOT NULL REFERENCES trainees(id) ON DELETE CASCADE,
-  created_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP,
-  UNIQUE(course_id, trainee_id)
-);
-CREATE TABLE IF NOT EXISTS sessions (
-  id INTEGER PRIMARY KEY AUTOINCREMENT,
-  title TEXT NOT NULL,
-  course_id INTEGER NOT NULL REFERENCES courses(id) ON DELETE CASCADE,
-  starts_at TEXT NOT NULL,
-  duration INTEGER NOT NULL DEFAULT 60,
-  platform TEXT NOT NULL,
-  url TEXT DEFAULT '',
-  created_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP
-);
-CREATE TABLE IF NOT EXISTS training_activities (
-  id INTEGER PRIMARY KEY AUTOINCREMENT,
-  kind TEXT NOT NULL CHECK(kind IN ('tasks','assignments','tests','evaluation-templates','trainee-evaluation','trainer-evaluation','program-evaluation','trainee-rating')),
-  title TEXT NOT NULL,
-  description TEXT DEFAULT '',
-  course_id INTEGER REFERENCES courses(id) ON DELETE SET NULL,
-  due_date TEXT DEFAULT '',
-  status TEXT NOT NULL DEFAULT 'نشط',
-  external_url TEXT DEFAULT '',
-  created_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP
-);
-CREATE TABLE IF NOT EXISTS training_plans (
-  id INTEGER PRIMARY KEY AUTOINCREMENT,
-  title TEXT NOT NULL,
-  url TEXT NOT NULL,
-  description TEXT DEFAULT '',
-  created_by INTEGER REFERENCES users(id) ON DELETE SET NULL,
-  created_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP
-);
-CREATE TABLE IF NOT EXISTS training_batches (
-  id INTEGER PRIMARY KEY AUTOINCREMENT,
-  title TEXT NOT NULL,
-  course_id INTEGER REFERENCES courses(id) ON DELETE SET NULL,
-  code TEXT DEFAULT '',
-  starts_on TEXT DEFAULT '',
-  ends_on TEXT DEFAULT '',
-  notes TEXT DEFAULT '',
-  created_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP
-);
-CREATE TABLE IF NOT EXISTS library_resources (
-  id INTEGER PRIMARY KEY AUTOINCREMENT,
-  title TEXT NOT NULL,
-  kind TEXT NOT NULL DEFAULT 'مرجع',
-  course_id INTEGER REFERENCES courses(id) ON DELETE SET NULL,
-  description TEXT DEFAULT '',
-  original_name TEXT NOT NULL,
-  stored_name TEXT NOT NULL,
-  mime_type TEXT DEFAULT 'application/octet-stream',
-  size_bytes INTEGER NOT NULL DEFAULT 0,
-  uploaded_by INTEGER REFERENCES users(id) ON DELETE SET NULL,
-  created_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP
-);
-CREATE TABLE IF NOT EXISTS library_video_progress (
-  id INTEGER PRIMARY KEY AUTOINCREMENT,
-  resource_id INTEGER NOT NULL REFERENCES library_resources(id) ON DELETE CASCADE,
-  trainee_id INTEGER NOT NULL REFERENCES trainees(id) ON DELETE CASCADE,
-  position_seconds REAL NOT NULL DEFAULT 0,
-  duration_seconds REAL NOT NULL DEFAULT 0,
-  watched_seconds REAL NOT NULL DEFAULT 0,
-  completed INTEGER NOT NULL DEFAULT 0,
-  last_watched_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP,
-  UNIQUE(resource_id, trainee_id)
-);
-CREATE TABLE IF NOT EXISTS library_video_questions (
-  id INTEGER PRIMARY KEY AUTOINCREMENT,
-  resource_id INTEGER NOT NULL REFERENCES library_resources(id) ON DELETE CASCADE,
-  at_seconds REAL NOT NULL,
-  question TEXT NOT NULL,
-  options_json TEXT NOT NULL,
-  correct_index INTEGER NOT NULL DEFAULT 0,
-  points REAL NOT NULL DEFAULT 1,
-  created_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP
-);
-CREATE TABLE IF NOT EXISTS library_video_answers (
-  id INTEGER PRIMARY KEY AUTOINCREMENT,
-  question_id INTEGER NOT NULL REFERENCES library_video_questions(id) ON DELETE CASCADE,
-  trainee_id INTEGER NOT NULL REFERENCES trainees(id) ON DELETE CASCADE,
-  selected_index INTEGER NOT NULL,
-  is_correct INTEGER NOT NULL DEFAULT 0,
-  answered_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP,
-  UNIQUE(question_id, trainee_id)
-);
-CREATE TABLE IF NOT EXISTS library_video_answer_attempts (
-  id INTEGER PRIMARY KEY AUTOINCREMENT,
-  resource_id INTEGER NOT NULL REFERENCES library_resources(id) ON DELETE CASCADE,
-  question_id INTEGER NOT NULL REFERENCES library_video_questions(id) ON DELETE CASCADE,
-  trainee_id INTEGER NOT NULL REFERENCES trainees(id) ON DELETE CASCADE,
-  selected_index INTEGER NOT NULL,
-  is_correct INTEGER NOT NULL DEFAULT 0,
-  points_awarded REAL NOT NULL DEFAULT 0,
-  attempted_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP
-);
-CREATE INDEX IF NOT EXISTS idx_video_attempts_trainee ON library_video_answer_attempts(trainee_id, attempted_at);
-CREATE TABLE IF NOT EXISTS library_reactions (
-  id INTEGER PRIMARY KEY AUTOINCREMENT,
-  resource_id INTEGER NOT NULL REFERENCES library_resources(id) ON DELETE CASCADE,
-  user_id INTEGER NOT NULL REFERENCES users(id) ON DELETE CASCADE,
-  reaction TEXT NOT NULL DEFAULT 'like',
-  created_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP,
-  UNIQUE(resource_id, user_id)
-);
-CREATE TABLE IF NOT EXISTS library_comments (
-  id INTEGER PRIMARY KEY AUTOINCREMENT,
-  resource_id INTEGER NOT NULL REFERENCES library_resources(id) ON DELETE CASCADE,
-  user_id INTEGER NOT NULL REFERENCES users(id) ON DELETE CASCADE,
-  comment TEXT NOT NULL,
-  created_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP
-);
-CREATE TABLE IF NOT EXISTS attendance (
-  id INTEGER PRIMARY KEY AUTOINCREMENT,
-  course_id INTEGER NOT NULL REFERENCES courses(id) ON DELETE CASCADE,
-  trainee_id INTEGER NOT NULL REFERENCES trainees(id) ON DELETE CASCADE,
-  date TEXT NOT NULL,
-  status TEXT NOT NULL CHECK(status IN ('حاضر','غائب','متأخر')),
-  marked_by INTEGER REFERENCES users(id) ON DELETE SET NULL,
-  UNIQUE(course_id, trainee_id, date)
-);
-`);
-// Safe additive migrations for the in-memory schema and older Google Sheets headers.
-const courseColumns = db.prepare("PRAGMA table_info(courses)").all().map(c => c.name);
-for (const [name, definition] of [["test_url", "TEXT DEFAULT ''"], ["test_enabled", "INTEGER NOT NULL DEFAULT 0"], ["test_password", "TEXT DEFAULT ''"], ["evaluation_url", "TEXT DEFAULT ''"], ["evaluation_enabled", "INTEGER NOT NULL DEFAULT 0"]]) {
-  if (!courseColumns.includes(name)) db.exec(`ALTER TABLE courses ADD COLUMN ${name} ${definition}`);
-}
-// Safe additive migrations for existing V16 databases.
-const activityColumns = db.prepare("PRAGMA table_info(training_activities)").all().map(c => c.name);
-if (!activityColumns.includes("external_url")) db.exec("ALTER TABLE training_activities ADD COLUMN external_url TEXT DEFAULT ''");
-module.exports = db;
+'use strict';
+module.exports=function({app,q,one,all,auth,role,error,wrap,courseAllowed,externalSheetsClient,flush=async()=>{}}){
+ const cache=new Map();let client;
+ function sheets(){if(externalSheetsClient)return externalSheetsClient;if(!client){const fs=require('fs'),key=process.env.GOOGLE_SERVICE_ACCOUNT_FILE||'/etc/secrets/google-service-account.json';if(!fs.existsSync(key))error('ملف حساب Google غير مهيأ على الخادم.',503);const {google}=require('googleapis');client=google.sheets({version:'v4',auth:new google.auth.GoogleAuth({keyFile:key,scopes:['https://www.googleapis.com/auth/spreadsheets.readonly']})})}return client}
+ async function cached(key,ms,fn,force=false){if(force)cache.delete(key);let v=cache.get(key);if(v&&v.until>Date.now())return v.value;const value=Promise.resolve().then(fn);cache.set(key,{until:Date.now()+ms,value});if(cache.size>40)cache.delete(cache.keys().next().value);try{return await value}catch(e){cache.delete(key);if(e.status&&!e.config)throw e;error('تعذر قراءة Google Sheets. شارك الملف مع بريد حساب الخدمة وتأكد من صحة الرابط وصلاحية القراءة.',502)}}
+ const metadata=id=>cached('meta:'+id,300000,async()=>{const r=await sheets().spreadsheets.get({spreadsheetId:id,fields:'spreadsheetId,properties(title),sheets(properties(sheetId,title,gridProperties))'});return {title:r.data.properties.title,tabs:r.data.sheets.map(s=>({gid:s.properties.sheetId,title:s.properties.title,columns:s.properties.gridProperties?.columnCount||26}))}});
+ function allowed(source,u){if(u.role==='admin')return true;if(!source.course_id)return u.role==='trainer';return source.spreadsheet_id!==process.env.GOOGLE_SHEETS_SPREADSHEET_ID&&courseAllowed(source.course_id,u)}
+ function source(req){const s=one('SELECT * FROM external_sheet_sources WHERE id=?',Number(req.params.id));if(!s)error('المصدر غير موجود.',404);if(!allowed(s,req.session.user))error('هذا المصدر غير متاح لحسابك.',403);return s}
+ const letters=n=>{let s='';while(n){n--;s=String.fromCharCode(65+n%26)+s;n=Math.floor(n/26)}return s};
+ app.get('/api/external-sheets',auth,role('admin','trainer'),wrap((req,res)=>{const category=req.query.category;if(!['tests','evaluations'].includes(category))error('القسم غير صحيح.');res.json(all('SELECT s.*,c.title course_title FROM external_sheet_sources s LEFT JOIN courses c ON c.id=s.course_id WHERE category=? ORDER BY s.id DESC',category).filter(s=>allowed(s,req.session.user)))}));
+ app.post('/api/external-sheets',auth,role('admin'),wrap(async(req,res)=>{const b=req.body,raw=String(b.url||'').trim(),id=raw.match(/^https:\/\/docs\.google\.com\/spreadsheets\/d\/([A-Za-z0-9_-]+)/)?.[1]||(/^[A-Za-z0-9_-]{20,}$/.test(raw)?raw:null);if(!id||!['tests','evaluations'].includes(b.category))error('أدخل رابط Google Sheets أو معرف الملف الصحيح.');const course=Number(b.course_id)||null;if(course&&!one('SELECT id FROM courses WHERE id=?',course))error('الدورة غير موجودة.');const meta=await metadata(id);const title=String(b.title||meta.title).trim().slice(0,180);const r=q('INSERT INTO external_sheet_sources(category,title,spreadsheet_id,course_id) VALUES(?,?,?,?)',b.category,title,id,course);res.status(201).json({id:r.lastInsertRowid,ok:true})}));
+ app.delete('/api/external-sheets/:id',auth,role('admin'),wrap((req,res)=>{source(req);q('DELETE FROM external_sheet_sources WHERE id=?',Number(req.params.id));res.json({ok:true})}));
+ app.get('/api/external-sheets/:id/meta',auth,role('admin','trainer'),wrap(async(req,res)=>{const s=source(req);res.json({...await metadata(s.spreadsheet_id),source:s})}));
+ async function rows(req){
+  const s=source(req),meta=await metadata(s.spreadsheet_id),gid=Number(req.query.gid),tab=meta.tabs.find(t=>t.gid===gid);
+  if(!tab)error('اختر تبويباً موجوداً في الملف.');
+  const header=Number(req.query.header_row||1);if(!Number.isInteger(header)||header<1||header>100)error('رقم صف العناوين من 1 إلى 100.');
+  const values=await cached(s.spreadsheet_id+':'+gid,60000,async()=>{const r=await sheets().spreadsheets.values.get({spreadsheetId:s.spreadsheet_id,range:"'"+tab.title.replaceAll("'","''")+"'!A:"+letters(tab.columns),valueRenderOption:'FORMATTED_VALUE'});return r.data.values||[]},req.query.refresh==='1');
+  const width=values.reduce((n,r)=>Math.max(n,r.length),0),heads=Array.from({length:width},(_,i)=>String(values[header-1]?.[i]||'عمود '+letters(i+1)));
+  const data=values.slice(header).map((r,i)=>({number:header+i+1,cells:Array.from({length:width},(_,j)=>String(r[j]??''))})).filter(r=>r.cells.some(v=>v!==''));
+  const query=String(req.query.q||'').trim();
+  // A hyphen separates independent AND conditions: شرق الدلتا-غرب الدلتا-محمد.
+  const clauses=query.split(/[،,;|\n]+|\s*[-–—]\s*/u).map(x=>x.trim()).filter(Boolean).map(part=>{const m=part.match(/^([^:：]+)[:：](.+)$/);return m?{field:m[1].trim(),value:m[2].trim()}:{field:'',value:part}});
+  const matches=(text,term)=>{const a=norm(text),b=norm(term);if(!a||!b)return false;if(a.includes(b))return true;const bt=b.split(' ').filter(Boolean),at=a.split(' ').filter(Boolean);if(bt.length>1){return bt.every(t=>at.some(x=>x===t|| (t.length>=4&&x.length>=4&&(x.includes(t)||t.includes(x)))))}return at.some(x=>x===b||(b.length>=4&&x.length>=4&&(x.includes(b)||b.includes(x))))};
+  const filtered=clauses.length?data.filter(r=>clauses.every(c=>{if(c.field){const idx=heads.findIndex(h=>norm(h).includes(norm(c.field)));return idx>=0&&matches(r.cells[idx],c.value)}return r.cells.some(v=>matches(v,c.value))})):data;
+  return {source:s,tab,headers:heads,total_rows:data.length,rows:filtered.reverse(),fetched_at:new Date().toISOString()}
+ }
+ app.locals.externalSheetReport=rows;
 
-// Persistent platform control plane. These tables are mirrored to Google Sheets like the rest of the database.
-db.exec(`
-CREATE TABLE IF NOT EXISTS platform_control (
-  control_key TEXT PRIMARY KEY,
-  control_value TEXT NOT NULL DEFAULT '',
-  updated_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP
-);
-CREATE TABLE IF NOT EXISTS platform_permissions (
-  module_key TEXT NOT NULL,
-  role TEXT NOT NULL CHECK(role IN ('admin','trainer','trainee')),
-  enabled INTEGER NOT NULL DEFAULT 1,
-  updated_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP,
-  PRIMARY KEY(module_key, role)
-);
-`);
-
-// Targeted trainee cohorts: saved names are re-resolved against their selected live Google Sheet.
-db.exec(`
-CREATE TABLE IF NOT EXISTS target_group_members (
- id INTEGER PRIMARY KEY AUTOINCREMENT,
- group_key TEXT NOT NULL CHECK(group_key IN ('technicians','new_engineers')),
- entered_name TEXT NOT NULL,
- source_id INTEGER NOT NULL REFERENCES external_sheet_sources(id) ON DELETE CASCADE,
- gid INTEGER NOT NULL,
- header_row INTEGER NOT NULL DEFAULT 1,
- created_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP,
- UNIQUE(group_key, entered_name, source_id, gid)
-);
-CREATE INDEX IF NOT EXISTS idx_target_group_members_group ON target_group_members(group_key, created_at DESC);
-`);
-
-const targetMemberColumns = db.prepare('PRAGMA table_info(target_group_members)').all().map(c => c.name);
-if (!targetMemberColumns.includes('matched_name')) db.exec("ALTER TABLE target_group_members ADD COLUMN matched_name TEXT DEFAULT ''");
-if (!targetMemberColumns.includes('normalized_name')) db.exec("ALTER TABLE target_group_members ADD COLUMN normalized_name TEXT DEFAULT ''");
-if (!targetMemberColumns.includes('mapping_json')) db.exec("ALTER TABLE target_group_members ADD COLUMN mapping_json TEXT DEFAULT '{}'");
+ function norm(v){return String(v??'').toLocaleLowerCase().normalize('NFKD').replace(/[\u064B-\u065F\u0670\u0640]/g,'').replace(/[أإآٱ]/g,'ا').replace(/[ؤئ]/g,'ء').replace(/ى/g,'ي').replace(/ة/g,'ه').replace(/[ـًٌٍَُِّْٰ]/g,'').replace(/[^\p{L}\p{N}\s]/gu,' ').replace(/\s+/g,' ').trim()}
+ // إزالة الألقاب الوظيفية قبل مطابقة الاسم، دون حذف أي جزء أصلي من الاسم.
+ function personNorm(v){let raw=String(v??'').trim();let previous='';while(raw!==previous){previous=raw;raw=raw.replace(/^\s*(?:(?:م\s*[\/.\-]\s*)|(?:م\s+)|(?:(?:ال)?مهندس(?:ة)?\s+)|(?:السيد|السيدة|الأستاذ|الاستاذ|دكتور|دكتورة|د\s*[\/.]?)\s*)/u,'').trim()}return norm(raw)}
+ function personTokens(v){return personNorm(v).split(' ').filter(Boolean)}
+ function editDistance(a,b){const prev=Array.from({length:b.length+1},(_,i)=>i);for(let i=1;i<=a.length;i++){let cur=[i];for(let j=1;j<=b.length;j++)cur[j]=Math.min(cur[j-1]+1,prev[j]+1,prev[j-1]+(a[i-1]===b[j-1]?0:1));for(let j=0;j<prev.length;j++)prev[j]=cur[j]}return prev[b.length]}
+ function tokenMatch(a,b){a=norm(a);b=norm(b);if(!a||!b)return false;if(a===b)return true;return Math.min(a.length,b.length)>=4&&a[0]===b[0]&&editDistance(a,b)<=1}
+ function identityMatch(query,name){const q=personTokens(query),n=personTokens(name);if(q.length<3||n.length<3)return {match:false,score:0,reason:'insufficient-name'};const same=(a,b)=>a===b;const firstTwo=same(q[0],n[0])&&same(q[1],n[1]);const family=same(q[q.length-1],n[n.length-1]);if(!firstTwo||!family)return {match:false,score:0,reason:'different-core-name'};const thirdAndFamily=q.length>=4&&n.length>=4&&same(q[2],n[2]);if(thirdAndFamily)return {match:true,score:1,reason:'first-second-third-family'};return {match:true,score:.96,reason:'first-second-family-fallback'}}
+ function similarity(a,b){const m=identityMatch(a,b);if(m.match)return m.score;a=norm(a);b=norm(b);if(!a||!b)return 0;const A=[...new Set(a.split(' '))],B=[...new Set(b.split(' '))];const overlap=A.filter(t=>B.some(x=>tokenMatch(t,x))).length;return 2*overlap/Math.max(1,A.length+B.length)*.8}
+ function identifyColumns(headers){const find=tests=>headers.findIndex(h=>{const n=norm(h);return tests.some(t=>n===norm(t)||n.includes(norm(t))) });let name=find(['اسم المتدرب بالكامل','اسم المتدرب','اسم المتدربة','الاسم بالكامل','اسم رباعي','trainee name','student name','full name']);if(name<0)name=headers.findIndex(h=>['الاسم','اسم','name'].includes(norm(h)));let course=find(['اسم الدورة التدريبية','اسم الدورة','الدورة التدريبية','الدورات التدريبية','اسم البرنامج','course title','course']);if(course<0)course=headers.findIndex(h=>['الدورة','البرنامج'].includes(norm(h)));return {name,course,date:find(['تاريخ الدورة','تاريخ التنفيذ','التاريخ','date']),date_start:find(['تاريخ بداية الدورة','بداية الدورة','تاريخ بدء الدورة','course start date','start date']),department:find(['الإدارة التابع لها','جهة العمل','الادارة','الإدارة','department','sector']),job:find(['المسمى الوظيفي','الدرجة الوظيفية','الوظيفة','job','position'])}}
+ async function readTargetData(member,force=false){const s=one('SELECT * FROM external_sheet_sources WHERE id=?',member.source_id);if(!s)return {status:'missing-source',courses:[]};const meta=await metadata(s.spreadsheet_id),tab=meta.tabs.find(t=>t.gid===Number(member.gid));if(!tab)return {status:'missing-tab',courses:[]};const values=await cached(s.spreadsheet_id+':'+member.gid,60000,async()=>{const r=await sheets().spreadsheets.values.get({spreadsheetId:s.spreadsheet_id,range:"'"+tab.title.replaceAll("'","''")+"'!A:"+letters(tab.columns),valueRenderOption:'FORMATTED_VALUE'});return r.data.values||[]},force);const header=Math.max(1,Number(member.header_row)||1),width=values.reduce((n,r)=>Math.max(n,r.length),0),headers=Array.from({length:width},(_,i)=>String(values[header-1]?.[i]||'عمود '+letters(i+1))),rows=values.slice(header).map((r,i)=>({number:header+i+1,cells:Array.from({length:width},(_,j)=>String(r[j]??''))})).filter(r=>r.cells.some(v=>v!==''));return {s,meta,tab,headers,rows}}
+ function mapColumns(headers,member,rows){let cols=identifyColumns(headers);try{const saved=JSON.parse(member.mapping_json||'{}');for(const k of ['name','course','date','date_start','department','job'])if(saved[k]!==undefined&&saved[k]!==null&&Number.isInteger(Number(saved[k]))&&Number(saved[k])>=0&&Number(saved[k])<headers.length)cols[k]=Number(saved[k])}catch{}if(cols.name<0){const query=norm(member.entered_name);let best={idx:-1,score:0};for(let i=0;i<headers.length;i++){const sample=rows.slice(0,150).map(r=>r.cells[i]).filter(Boolean);if(!sample.length)continue;const score=sample.reduce((n,v)=>n+similarity(query,v),0)/sample.length;if(score>best.score)best={idx:i,score}}if(best.score>.18)cols.name=best.idx}return cols}
+ async function targetRows(member,force=false){const data=await readTargetData(member,force);if(data.status)return data;const {headers,rows,meta}=data,cols=mapColumns(headers,member,rows);if(cols.name<0)return {employee:(()=>{try{return JSON.parse(member.mapping_json||'{}').employee||{}}catch{return {}}})(),status:'mapping-required',matched_name:'',score:0,candidates:[],courses:[],headers,source_title:meta.title,columns:headers.map((name,index)=>({name,index})),message:'لم أتعرف تلقائياً على عمود الاسم. اختر عمود الاسم من إعدادات المطابقة.'};
+  const query=personNorm(member.entered_name),sourceNames=[...new Set(rows.map(r=>String(r.cells[cols.name]||'').trim()).filter(Boolean))],groups=new Map();for(const row of rows){const name=String(row.cells[cols.name]||'').trim();if(!name)continue;const key=norm(name);if(!key)continue;const match=identityMatch(member.entered_name,name,sourceNames);if(!match.match)continue;const parts=personTokens(name),identityKey='pair:'+parts.slice(0,2).join(' ');const fullKey=personNorm(name);const old=groups.get(fullKey);if(!old||match.score>old.score)groups.set(fullKey,{name,score:match.score,row_number:row.number,key:identityKey,reason:match.reason})}
+  const candidates=[...groups.values()].sort((a,b)=>b.score-a.score);if(!candidates.length)return {employee:(()=>{try{return JSON.parse(member.mapping_json||'{}').employee||{}}catch{return {}}})(),status:'not-found',matched_name:'',score:0,candidates:[],courses:[],headers,source_title:meta.title};
+  const confirmed=String(member.matched_name||'').trim(),chosen=confirmed?candidates.find(x=>personNorm(x.name)===personNorm(confirmed)):null,best=candidates[0],second=candidates[1];
+  const confident=!!chosen||(!second&&best.reason==='first-second-family');const selected=chosen||best;
+  const aliases=confirmed?[selected.name]:sourceNames.filter(name=>{const aliasMatch=identityMatch(selected.name,name);return aliasMatch.match&&(selected.reason==='first-second-family-fallback'||aliasMatch.reason==='first-second-third-family')});
+  const selectedKeys=new Set(aliases.map(personNorm));const relevant=rows.filter(r=>selectedKeys.has(personNorm(r.cells[cols.name]||'')));
+  const coursesMap=new Map();for(const r of relevant){const name=cols.course>=0?String(r.cells[cols.course]||'').trim():'الدورة غير محددة',date=cols.date>=0?String(r.cells[cols.date]||'').trim():'',date_start=cols.date_start>=0?String(r.cells[cols.date_start]||'').trim():date,department=cols.department>=0?String(r.cells[cols.department]||'').trim():'',job=cols.job>=0?String(r.cells[cols.job]||'').trim():'',variant=String(r.cells[cols.name]||'').trim(),key=norm(name+'|'+(date_start||date));if(!coursesMap.has(key))coursesMap.set(key,{name:name||'الدورة غير محددة',date,date_start,departments:new Set(),jobs:new Set(),recordNames:new Set(),row_number:r.number});const item=coursesMap.get(key);if(department)item.departments.add(department);if(job)item.jobs.add(job);if(variant)item.recordNames.add(variant)}
+  const dateSort=v=>{const x=String(v||'').replace(/[٠-٩]/g,c=>'٠١٢٣٤٥٦٧٨٩'.indexOf(c));let m=x.match(/^(\d{4})[-/.](\d{1,2})[-/.](\d{1,2})/);if(m)return Date.UTC(+m[1],+m[2]-1,+m[3]);m=x.match(/^(\d{1,2})[-/.](\d{1,2})[-/.](\d{4})/);if(m)return Date.UTC(+m[3],+m[2]-1,+m[1]);const n=Date.parse(x);return Number.isFinite(n)?n:0};
+  const courses=[...coursesMap.values()].map(c=>({...c,department:[...c.departments].join('، '),job:[...c.jobs].join('، '),record_name:[...c.recordNames].join(' / ')})).sort((a,b)=>dateSort(b.date)-dateSort(a.date)||a.name.localeCompare(b.name,'ar'));
+  const variants=[...new Set(aliases)];let employee={};try{employee=JSON.parse(member.mapping_json||'{}').employee||{}}catch{};return {employee,status:confident?'matched':'review',matched_name:confident?selected.name:'',score:Math.round(selected.score*100),candidates:candidates.slice(0,5).map(x=>({name:x.name,score:Math.round(x.score*100),row_number:x.row_number})),name_variants:variants,courses,headers,source_title:meta.title,department:[...new Set(courses.map(c=>c.department).filter(Boolean))].join('، '),job:[...new Set(courses.map(c=>c.job).filter(Boolean))].join('، '),columns:headers.map((name,index)=>({name,index}))}
+ }
+ app.get('/api/target-groups/columns',auth,role('admin','trainer'),wrap(async(req,res)=>{const s=one('SELECT * FROM external_sheet_sources WHERE id=?',Number(req.query.source_id));if(!s||!allowed(s,req.session.user))error('قاعدة البيانات غير متاحة.',403);const gid=Number(req.query.gid),header=Math.max(1,Number(req.query.header_row)||1),data=await readTargetData({source_id:s.id,gid,header_row:header},true);res.json({headers:data.headers,columns:identifyColumns(data.headers)})}));
+ app.post('/api/target-groups/bulk',auth,role('admin','trainer'),wrap(async(req,res)=>{const {group,source_id,gid,header_row=1,names=[],records=[],mapping={}}=req.body||{};if(!['technicians','new_engineers'].includes(group))error('الفئة غير صحيحة.');const s=one('SELECT * FROM external_sheet_sources WHERE id=?',Number(source_id));if(!s||!allowed(s,req.session.user))error('اختر قاعدة بيانات متاحة.');const meta=await metadata(s.spreadsheet_id);if(!meta.tabs.some(t=>t.gid===Number(gid)))error('التبويب المحدد غير موجود.');const incoming=Array.isArray(records)&&records.length?records:(Array.isArray(names)?names:String(names||'').split(/[\n,،;]+/)).map(x=>typeof x==='string'?{name:x,employee:{}}:x);const unique=new Map();for(const r of incoming){const name=String(r?.name||'').trim();if(name&&!unique.has(personNorm(name)))unique.set(personNorm(name),{name,employee:r.employee&&typeof r.employee==='object'?r.employee:{}})}const clean=[...unique.values()].slice(0,1000);if(!clean.length)error('أدخل اسمًا واحدًا على الأقل.');if(clean.some(r=>r.name.length>180))error('يوجد اسم أطول من الحد المسموح.');const existingRows=all('SELECT * FROM target_group_members WHERE group_key=?',group),existingByName=new Map(existingRows.map(x=>[personNorm(x.entered_name),x]));let added=0,updated=0,duplicates=0;for(const record of clean){const name=record.name,normalized=personNorm(name),existing=existingByName.get(normalized),mappingJson=JSON.stringify({...mapping,employee:record.employee||{}});if(existing){q('UPDATE target_group_members SET source_id=?,gid=?,header_row=?,mapping_json=?,normalized_name=? WHERE id=?',s.id,Number(gid),Math.max(1,Number(header_row)||1),mappingJson,normalized,existing.id);updated++;duplicates++}else{const result=q('INSERT INTO target_group_members(group_key,entered_name,source_id,gid,header_row,normalized_name,mapping_json) VALUES(?,?,?,?,?,?,?)',group,name,s.id,Number(gid),Math.max(1,Number(header_row)||1),normalized,mappingJson);existingByName.set(normalized,{id:result.lastInsertRowid,entered_name:name});added++}}await flush();res.status(201).json({ok:true,added,updated,duplicates,total:clean.length})}));
+ app.get('/api/target-groups',auth,role('admin','trainer'),wrap(async(req,res)=>{const group=req.query.group;if(!['technicians','new_engineers'].includes(group))error('الفئة غير صحيحة.');const members=all('SELECT * FROM target_group_members WHERE group_key=? ORDER BY created_at DESC,id DESC',group);if(req.query.refresh==='1'){const seen=new Set();for(const m of members){const src=one('SELECT spreadsheet_id FROM external_sheet_sources WHERE id=?',m.source_id);if(src){const key=src.spreadsheet_id+':'+m.gid;if(!seen.has(key)){cache.delete(key);seen.add(key)}}}}const visible=members.filter(m=>{const linked=one('SELECT * FROM external_sheet_sources WHERE id=?',m.source_id);return linked&&allowed(linked,req.session.user)});const result=await Promise.all(visible.map(async m=>{try{return {id:m.id,entered_name:m.entered_name,source_id:m.source_id,...await targetRows(m,false)}}catch(e){return {id:m.id,entered_name:m.entered_name,source_id:m.source_id,status:'error',error:e.message,courses:[]}}}));res.set('Cache-Control','private, no-store');res.json({members:result,updated_at:new Date().toISOString()})}));
+ app.post('/api/target-groups/:id/confirm',auth,role('admin','trainer'),wrap(async(req,res)=>{const m=one('SELECT * FROM target_group_members WHERE id=?',Number(req.params.id));if(!m)error('السجل غير موجود.',404);const linked=one('SELECT * FROM external_sheet_sources WHERE id=?',m.source_id);if(!linked||!allowed(linked,req.session.user))error('ليس لديك صلاحية مراجعة هذا السجل.',403);const name=String(req.body?.matched_name||'').trim();if(!name)error('اختر اسم المطابقة.');const data=await targetRows({...m,matched_name:''},true);if(!(data.candidates||[]).some(c=>personNorm(c.name)===personNorm(name)))error('الاسم المختار ليس ضمن اقتراحات المطابقة الحالية.');q('UPDATE target_group_members SET matched_name=? WHERE id=?',name,m.id);await flush();res.json({ok:true})}));
+ app.delete('/api/target-groups/:group/all',auth,role('admin','trainer'),wrap(async(req,res)=>{const expectedPassword=String(process.env.TARGET_GROUP_DELETE_PASSWORD||'amer1611151');if(String(req.body?.password||'')!==expectedPassword)error('كلمة مرور الحذف غير صحيحة.',403);const group=req.params.group;if(!['technicians','new_engineers'].includes(group))error('الفئة غير صحيحة.');const members=all('SELECT m.id,m.source_id,s.spreadsheet_id,s.course_id FROM target_group_members m LEFT JOIN external_sheet_sources s ON s.id=m.source_id WHERE m.group_key=?',group);const ids=members.filter(m=>req.session.user.role==='admin'||(m.spreadsheet_id&&allowed(m,req.session.user))).map(m=>m.id);if(!ids.length)return res.json({ok:true,deleted:0,group});const marks=ids.map(()=>'?').join(',');const result=q(`DELETE FROM target_group_members WHERE group_key=? AND id IN (${marks})`,group,...ids);try{await flush({allowBulkDelete:true})}catch(persistError){console.error('[Target Groups] Bulk deletion persistence failed:',persistError.message);error('تم تنفيذ الحذف محليًا، لكن تعذر تثبيته في قاعدة Google Sheets. لم يتم تأكيد الحذف الدائم؛ راجع سجل المزامنة.',503)}cache.clear();res.set('Cache-Control','no-store');res.json({ok:true,deleted:result.changes||0,group,persisted:true})}));
+ app.delete('/api/target-groups/:id',auth,role('admin','trainer'),wrap(async(req,res)=>{const existing=one('SELECT * FROM target_group_members WHERE id=?',Number(req.params.id));if(!existing)error('السجل غير موجود.',404);const linked=one('SELECT * FROM external_sheet_sources WHERE id=?',existing.source_id);if(!linked||!allowed(linked,req.session.user))error('ليس لديك صلاحية حذف هذا السجل.',403);const r=q('DELETE FROM target_group_members WHERE id=?',Number(req.params.id));if(!r.changes)error('السجل غير موجود.',404);await flush();res.json({ok:true})}));
+ app.get('/api/target-groups/:group/export',auth,role('admin','trainer'),wrap(async(req,res)=>{const group=req.params.group;if(!['technicians','new_engineers'].includes(group))error('الفئة غير صحيحة.');let members=all('SELECT * FROM target_group_members WHERE group_key=? ORDER BY entered_name',group).filter(m=>{const linked=one('SELECT * FROM external_sheet_sources WHERE id=?',m.source_id);return linked&&allowed(linked,req.session.user)});const requestedDepartment=String(req.query.department||'').trim();if(requestedDepartment){members=members.filter(m=>{try{const employee=JSON.parse(m.mapping_json||'{}').employee||{};return String(employee.department||'إدارة غير محددة').trim()===requestedDepartment}catch{return 'إدارة غير محددة'===requestedDepartment}})}const escXml=v=>String(v??'').replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/>/g,'&gt;').replace(/"/g,'&quot;');const lines=[{type:'header',values:['المتدرب / الدورة','الاسم المطابق','حالة المطابقة','الثقة','تاريخ بداية الدورة','تاريخ الدورة','الإدارة','الوظيفة','رقم قومي','المجموعة الوظيفية','المستوى الوظيفي','العمل القائم به','رقم التليفون']}];let lastDepartment='';members.sort((a,b)=>{const ea=(()=>{try{return JSON.parse(a.mapping_json||'{}').employee||{}}catch{return {}}})();const eb=(()=>{try{return JSON.parse(b.mapping_json||'{}').employee||{}}catch{return {}}})();return String(ea.department||'إدارة غير محددة').localeCompare(String(eb.department||'إدارة غير محددة'),'ar')||a.entered_name.localeCompare(b.entered_name,'ar')});for(const m of members){let d;try{d=await targetRows(m)}catch{d={status:'error',courses:[]}}let employee={};try{employee=JSON.parse(m.mapping_json||'{}').employee||{}}catch{}const department=employee.department||d.department||'إدارة غير محددة';if(department!==lastDepartment){lastDepartment=department;lines.push({type:'department',values:[`الإدارة: ${department}`,'','','','','','','','','','','']})}const status=d.status==='matched'?'مطابقة تلقائية وفق تطابق الاسم الأول والثاني والثالث واللقب، أو الاسم الأول والثاني واللقب كبديل':d.status==='review'?'مراجعة مطلوبة':d.status==='not-found'?'لم يتم العثور':'تعذر التحقق';lines.push({type:'trainee',values:[m.entered_name,d.matched_name||'',status,d.score?d.score+'%':'', '', '',employee.department||d.department||'',d.job||'',employee.national_id||'',employee.job_group||'',employee.job_level||'',employee.current_work||'',employee.phone||'']});for(const c of (d.courses||[]))lines.push({type:'course',values:['↳ '+c.name,'','', '',c.date_start||c.date,c.date,c.department,c.job,employee.national_id||'',employee.job_group||'',employee.job_level||'',employee.current_work||'',employee.phone||'']});if(!(d.courses||[]).length)lines.push({type:'course',values:['↳ لا توجد دورات مسجلة','','','','','','',employee.national_id||'',employee.job_group||'',employee.job_level||'',employee.current_work||'',employee.phone||'']})}const styles='<Styles><Style ss:ID="header"><Font ss:Bold="1" ss:Color="#FFFFFF"/><Interior ss:Color="#164B3F" ss:Pattern="Solid"/></Style><Style ss:ID="trainee"><Font ss:Bold="1" ss:Color="#163F35" ss:Size="12"/><Interior ss:Color="#E8F1ED" ss:Pattern="Solid"/></Style><Style ss:ID="course"><Font ss:Color="#334155"/><Interior ss:Color="#FFFFFF" ss:Pattern="Solid"/></Style><Style ss:ID="department"><Font ss:Bold="1" ss:Color="#FFFFFF" ss:Size="13"/><Interior ss:Color="#276454" ss:Pattern="Solid"/></Style></Styles>';const xml='<?xml version="1.0" encoding="UTF-8"?><?mso-application progid="Excel.Sheet"?><Workbook xmlns="urn:schemas-microsoft-com:office:spreadsheet" xmlns:ss="urn:schemas-microsoft-com:office:spreadsheet">'+styles+'<Worksheet ss:Name="المجموعات المستهدفة"><Table>'+lines.map(row=>'<Row ss:StyleID="'+row.type+'">'+row.values.map(v=>'<Cell><Data ss:Type="String">'+escXml(v)+'</Data></Cell>').join('')+'</Row>').join('')+'</Table></Worksheet></Workbook>';res.set('Content-Type','application/vnd.ms-excel; charset=utf-8');res.set('Content-Disposition',`attachment; filename="target-group-${group}${requestedDepartment?'-department':''}.xls"`);res.send('\uFEFF'+xml)}));
+ app.get('/api/external-sheets/:id/analytics',auth,role('admin','trainer'),wrap(async(req,res)=>{const data=await rows(req);res.set('Cache-Control','private, no-store');res.json(require('./sheet-analytics')(data,req.query))}));
+ app.get('/api/external-sheets/:id/rows',auth,role('admin','trainer'),wrap(async(req,res)=>{const data=await rows(req),page=Math.max(1,Number(req.query.page)||1);if(!Number.isInteger(page))error('الصفحة غير صحيحة.');res.set('Cache-Control','private, no-store');res.json({...data,filtered_rows:data.rows.length,page,page_size:100,rows:data.rows.slice((page-1)*100,page*100)})}));
+ app.get('/api/external-sheets/:id/export',auth,role('admin','trainer'),wrap(async(req,res)=>{const data=await rows(req);const cell=v=>'"'+String(/^[=+@\-\t\r]/.test(String(v))?"'"+v:v).replaceAll('"','""')+'"';const csv=[['رقم الصف',...data.headers],...data.rows.map(r=>[r.number,...r.cells])].map(row=>row.map(cell).join(',')).join('\r\n');res.attachment('sheet-results.csv');res.type('text/csv; charset=utf-8');res.send('\uFEFF'+csv)}));
+};
