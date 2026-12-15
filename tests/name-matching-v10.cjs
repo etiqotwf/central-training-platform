@@ -1,0 +1,12 @@
+'use strict';
+const assert=require('node:assert/strict');
+const {identityMatch,samePersonVariant,canonicalPersonKey}=require('../learning/name-matching');
+const full='طارق محمد منصور عبد الحميد';
+assert.equal(identityMatch(full,'طارق محمد منصور عبدالحميد').match,true,'joined/split compound surname');
+assert.equal(identityMatch(full,'طارق محمد منصور').match,true,'database record missing final surname');
+assert.equal(identityMatch('طارق محمد منصور',full).match,true,'target name shorter than database record');
+assert.equal(identityMatch(full,'طارق محمد حسن').match,false,'different third name must not match');
+assert.equal(samePersonVariant(full,'طارق محمد منصور عبدالحميد'),true,'equivalent full-name spelling should group');
+assert.equal(samePersonVariant(full,'طارق محمد منصور'),false,'truncated name must not merge course histories');
+assert.equal(canonicalPersonKey(full),canonicalPersonKey('طارق محمد منصور عبدالحميد'));
+console.log('PASS: Arabic target-group name matching V10');
