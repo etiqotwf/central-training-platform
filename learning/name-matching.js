@@ -14,7 +14,9 @@ function identityMatch(query,name){
  // Allow adjacent Arabic compound components to be joined/split, e.g. عبد الحميد / عبدالحميد.
  const qv=tokenVariants(q),nv=tokenVariants(n);let best=null;
  for(const a of qv)for(const b of nv){let common=0;while(common<a.length&&common<b.length&&a[common]===b[common])common++;
-  if(common<3)continue;
+  // Permit a three-written-token short form such as "ربيع عبد الغفار"
+  // to match its joined-compound form "ربيع عبدالغفار".
+  if(common<2||Math.min(q.length,n.length)<3)continue;
   const shorter=Math.min(a.length,b.length),longer=Math.max(a.length,b.length);
   if(common!==shorter)continue; // only a complete prefix of the shorter normalized name is acceptable
   const exact=a.length===b.length;
