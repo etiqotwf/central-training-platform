@@ -70,14 +70,28 @@ module.exports=function({app,q,one,all,auth,role,error,wrap,courseAllowed,extern
   const resolvedNameCol=nameCol>=0?nameCol:0;
   const hasEvaluationLink=value=>/^https:\/\/script\.google\.com\/macros\/s\/[^\s]+\/exec(?:\?[^\s]*)?$/i.test(String(value||'').trim());
   const eligible=data.rows.filter(r=>hasEvaluationLink(r.cells[resolvedLinkCol]));
-  const records=eligible.map(r=>({row_number:r.number,name:String(r.cells[resolvedNameCol]||'').trim()||'اسم غير مسجل',evaluation_url:String(r.cells[resolvedLinkCol]||'').trim(),evaluation_value:String(r.cells[resolvedEvaluationCol]||'').trim(),status:String(r.cells[resolvedEvaluationCol]||'').trim()?'evaluated':'pending'}));
+  const linkedCourse=data.source.course_id?one('SELECT title FROM courses WHERE id=?',data.source.course_id)?.title:'';
+  const records=eligible.map(r=>{
+   const value=index=>index>=0?String(r.cells[index]||'').trim():'';
+   const evaluationValue=value(resolvedEvaluationCol);
+   return {
+    row_number:r.number,
+    name:value(resolvedNameCol)||'اسم غير مسجل',
+    department:value(cols.department)||'إدارة غير محددة',
+    course:value(cols.course)||linkedCourse||'دورة غير محددة',
+    course_date:value(cols.date_start)||value(cols.date)||'غير محدد',
+    evaluation_url:value(resolvedLinkCol),
+    evaluation_value:evaluationValue,
+    status:evaluationValue?'evaluated':'pending'
+   };
+  });
   const evaluated=records.filter(x=>x.status==='evaluated').length;
   res.set('Cache-Control','private, no-store');
   if(String(req.query.format||'').toLowerCase()==='csv'){
    const pendingOnly=String(req.query.status||'pending')==='pending';
    const output=records.filter(x=>!pendingOnly||x.status==='pending');
    const cell=v=>'"'+String(/^[=+@\-\t\r]/.test(String(v))?"'"+v:v).replaceAll('"','""')+'"';
-   const csv=[['رقم الصف','اسم المتدرب','حالة التقييم','رابط التقييم'],...output.map(x=>[x.row_number,x.name,x.status==='evaluated'?'تم التقييم':'لم يتم التقييم',x.evaluation_url])].map(row=>row.map(cell).join(',')).join('\r\n');
+   const csv=[['رقم الصف','اسم المتدرب','الإدارة','الدورة','تاريخ الدورة','حالة التقييم','رابط التقييم'],...output.map(x=>[x.row_number,x.name,x.department,x.course,x.course_date,x.status==='evaluated'?'تم التقييم':'لم يتم التقييم',x.evaluation_url])].map(row=>row.map(cell).join(',')).join('\r\n');
    res.attachment(pendingOnly?'manager-evaluation-pending.csv':'manager-evaluation-census.csv');res.type('text/csv; charset=utf-8');return res.send('\uFEFF'+csv);
   }
   res.json({ok:true,source_title:data.source.title,tab:data.tab.title,total_eligible:records.length,evaluated,pending:records.length-evaluated,excluded_without_link:data.rows.length-records.length,columns:{name:data.headers[resolvedNameCol]||'',link:data.headers[resolvedLinkCol]||'',evaluation:data.headers[resolvedEvaluationCol]||''},records});

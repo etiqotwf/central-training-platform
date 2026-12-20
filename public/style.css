@@ -862,3 +862,12 @@ body{font-weight:600;color:#203e34;line-height:1.8}h1,h2,h3,h4,strong,b{font-wei
 .library-category-tabs button{display:inline-flex;align-items:center;gap:8px}
 .library-category-tabs button.active{background:#164b3f;color:#fff;border-color:#164b3f}
 .library-category-tabs button small{opacity:.8;font-size:10px}
+
+/* Manager evaluation census: department-specific PDF and QR layout */
+.manager-departments{display:grid;grid-template-columns:repeat(auto-fit,minmax(250px,1fr));gap:10px;margin:14px 0}
+.manager-department{display:flex;align-items:center;justify-content:space-between;gap:12px;padding:12px 14px;border:1px solid var(--border,#d8e2dd);border-radius:12px;background:var(--surface,#fff)}
+.manager-department h3{margin:0 0 5px;font-size:14px}
+.manager-department .status-pill{white-space:nowrap}
+.manager-department button{white-space:nowrap}
+#managerCensus .external-data-table img{display:block;object-fit:contain;margin:auto;max-width:76px;height:auto}
+@media(max-width:640px){.manager-department{align-items:flex-start;flex-direction:column}.manager-department button{width:100%}}
