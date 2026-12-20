@@ -82,11 +82,17 @@ module.exports=function({app,db,q,one,all,auth,role,aiGenerate,flush=async()=>{}
  function knowledgeConversation(id,userId){const row=one('SELECT * FROM ai_knowledge_conversations WHERE id=? AND created_by=?',Number(id),userId);if(!row)fail('المحادثة غير موجودة أو لا تملك صلاحية فتحها.',404);return row;}
  const knowledgeChunkCache=new Map();
  function knowledgeChunksFor(docIds){
-   const key=docIds?.length?[...docIds].sort((a,b)=>a-b).join(','):'__all__';
-   if(knowledgeChunkCache.has(key))return knowledgeChunkCache.get(key);
-   const rows=docIds?.length?(()=>{const marks=docIds.map(()=>'?').join(',');return all(`SELECT ch.id,ch.document_id,ch.chunk_index,ch.page_start,ch.page_end,ch.content,d.title AS document_title,d.original_name FROM ai_knowledge_chunks ch JOIN ai_knowledge_documents d ON d.id=ch.document_id WHERE d.status='indexed' AND d.id IN (${marks}) ORDER BY d.id,ch.chunk_index`,...docIds);})():all("SELECT ch.id,ch.document_id,ch.chunk_index,ch.page_start,ch.page_end,ch.content,d.title AS document_title,d.original_name FROM ai_knowledge_chunks ch JOIN ai_knowledge_documents d ON d.id=ch.document_id WHERE d.status='indexed' ORDER BY d.id,ch.chunk_index");
-   if(knowledgeChunkCache.size>=20)knowledgeChunkCache.clear();
-   knowledgeChunkCache.set(key,rows);return rows;
+   // The complete library can contain up to 20 million extracted characters.
+   // Never retain that entire collection in a process-wide cache: on small Render
+   // instances it can pin tens of MB after a single broad question.
+   const selected=Array.isArray(docIds)&&docIds.length>0;
+   const key=selected?[...docIds].sort((a,b)=>a-b).join(','):null;
+   if(key&&knowledgeChunkCache.has(key))return knowledgeChunkCache.get(key);
+   const rows=selected?(()=>{const marks=docIds.map(()=>'?').join(',');return all(`SELECT ch.id,ch.document_id,ch.chunk_index,ch.page_start,ch.page_end,ch.content,d.title AS document_title,d.original_name FROM ai_knowledge_chunks ch JOIN ai_knowledge_documents d ON d.id=ch.document_id WHERE d.status='indexed' AND d.id IN (${marks}) ORDER BY d.id,ch.chunk_index`,...docIds);})():all("SELECT ch.id,ch.document_id,ch.chunk_index,ch.page_start,ch.page_end,ch.content,d.title AS document_title,d.original_name FROM ai_knowledge_chunks ch JOIN ai_knowledge_documents d ON d.id=ch.document_id WHERE d.status='indexed' ORDER BY d.id,ch.chunk_index");
+   // Cache only one explicitly selected document set. Broad-library queries are
+   // transient so their large arrays become collectible immediately after reply.
+   if(key){knowledgeChunkCache.clear();knowledgeChunkCache.set(key,rows)}
+   return rows;
  }
  function knowledgeCitation(chunk,index){return {id:String(chunk.id),number:index+1,document_id:chunk.document_id,title:chunk.document_title,file_name:chunk.original_name,page_start:chunk.page_start,page_end:chunk.page_end,section:chunk.chunk_index,excerpt:String(chunk.content||'').slice(0,1000)};}
  app.get('/api/ai/knowledge/status',auth,role('admin'),wrap((req,res)=>{

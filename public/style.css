@@ -856,3 +856,9 @@ body{font-weight:600;color:#203e34;line-height:1.8}h1,h2,h3,h4,strong,b{font-wei
 .target-course-index{background:#e5f0ea;color:#1b5a48;border-radius:8px;padding:5px 8px;font-weight:800}
 .target-group-toolbar{gap:14px}
 @media(max-width:760px){.target-search-box{width:100%;min-width:0}}
+
+/* Library category navigation */
+.library-category-tabs{display:flex;flex-wrap:wrap;gap:8px;margin:14px 0 18px;padding:10px;background:var(--surface,#fff);border:1px solid var(--line,#e3eae6);border-radius:14px}
+.library-category-tabs button{display:inline-flex;align-items:center;gap:8px}
+.library-category-tabs button.active{background:#164b3f;color:#fff;border-color:#164b3f}
+.library-category-tabs button small{opacity:.8;font-size:10px}
