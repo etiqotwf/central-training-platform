@@ -865,7 +865,3 @@ body{font-weight:600;color:#203e34;line-height:1.8}h1,h2,h3,h4,strong,b{font-wei
 
 /* Target groups: explicit, lazy region/sheet selection */
 .target-view-filters{display:grid;grid-template-columns:repeat(2,minmax(220px,1fr));gap:12px;align-items:end;padding:14px;margin:12px 0;border:1px solid var(--border,#d9e4df);border-radius:12px;background:var(--surface-soft,#f7faf8)}.target-view-filters label{display:grid;gap:6px;font-weight:600}.target-view-filters select{width:100%;min-height:40px}.target-view-filters small{grid-column:1/-1;color:var(--muted,#64748b)}@media(max-width:700px){.target-view-filters{grid-template-columns:1fr}}
-
-/* Target groups: prevent premature export and clarify the required selection */
-.target-export.is-disabled{opacity:.48;pointer-events:auto;cursor:not-allowed;background:#f4f6f8;color:#8290a0}
-.target-excel-import [data-target-excel-import]:disabled{opacity:.55;cursor:not-allowed}
