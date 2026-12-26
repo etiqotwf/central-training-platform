@@ -897,3 +897,5 @@ body{font-weight:600;color:#203e34;line-height:1.8}h1,h2,h3,h4,strong,b{font-wei
 @media print{.target-cohort-tools,.target-cohort-heading button{display:none!important}.target-cohort-results{border:0;padding:0}.target-cohort-sheet{break-inside:avoid}.target-cohort-signature{break-inside:avoid}}
 
 .target-cohort-distribution{margin:12px 0 18px}.target-cohort-distribution table{width:100%;border-collapse:collapse}.target-cohort-distribution th,.target-cohort-distribution td{padding:8px;border:1px solid #dce5df;text-align:right;font-size:11px}
+
+.target-cohort-empty{margin:12px 0 18px;padding:16px;border:1px solid #ead8b4;border-radius:12px;background:#fffaf0;color:#75551b;line-height:1.9}.target-cohort-empty p{margin:5px 0}.target-cohort-empty small{display:block;color:#786c55;font-size:11px}
