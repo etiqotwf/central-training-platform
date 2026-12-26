@@ -871,3 +871,29 @@ body{font-weight:600;color:#203e34;line-height:1.8}h1,h2,h3,h4,strong,b{font-wei
 .manager-department button{white-space:nowrap}
 #managerCensus .external-data-table img{display:block;object-fit:contain;margin:auto;max-width:76px;height:auto}
 @media(max-width:640px){.manager-department{align-items:flex-start;flex-direction:column}.manager-department button{width:100%}}
+
+/* Target-group course nomination lists */
+.target-cohort-tools{flex:1 1 100%;min-width:100%;display:grid;grid-template-columns:minmax(180px,1fr) minmax(220px,1.25fr) auto;align-items:end;gap:10px;min-width:min(100%,680px);padding:12px;border:1px solid #d9e5df;border-radius:14px;background:#f7faf8}
+.target-cohort-tools label{display:flex;flex-direction:column;gap:6px;font-size:12px;font-weight:800;color:#31564b}
+.target-cohort-tools label small{font-size:10px;color:#7a8b83;font-weight:500}
+.target-cohort-tools input{width:100%;min-height:40px;border:1px solid #d5dfd9;border-radius:9px;padding:8px 10px;background:#fff;color:#203d34}
+.target-cohort-tools button{min-height:40px;white-space:nowrap}
+.target-cohort-results{margin-top:22px;padding:clamp(14px,2.5vw,24px);border:1px solid #d8e4dc;border-radius:16px;background:#fff}
+.target-cohort-heading{display:flex;align-items:center;justify-content:space-between;gap:14px;margin-bottom:16px}
+.target-cohort-heading h2{margin:0 0 6px;color:#164b3f;font-size:19px}
+.target-cohort-heading p,.target-cohort-heading small{margin:0;color:#64766d;font-size:12px}
+.target-cohort-metrics{display:flex;flex-wrap:wrap;gap:9px;margin:12px 0 18px}
+.target-cohort-metrics span{padding:8px 12px;border:1px solid #dce7e0;border-radius:9px;background:#f6faf7;color:#31564b;font-size:12px;font-weight:800}
+.target-cohort-sheet{margin:16px 0 22px;break-inside:avoid}
+.target-cohort-title{display:flex;align-items:center;justify-content:space-between;padding:12px 15px;border-radius:10px 10px 0 0;background:#164b3f;color:#fff}
+.target-cohort-title h3{margin:0;font-size:15px}.target-cohort-title span{font-size:12px}
+.target-cohort-sheet table{width:100%;border-collapse:collapse;text-align:right;font-size:12px}
+.target-cohort-sheet th{padding:10px 8px;background:#eaf1ed;color:#234b3e;border:1px solid #d9e4dd}
+.target-cohort-sheet td{padding:9px 8px;border:1px solid #e0e7e2;color:#263d34}
+.target-cohort-sheet tbody tr:nth-child(even){background:#f8faf9}
+.target-cohort-signature{display:grid;grid-template-columns:1fr 1fr;gap:35px;margin:35px 8px 8px;padding-top:18px;border-top:1px solid #dce4df;text-align:center;color:#344d43;font-size:13px;line-height:2.2}
+.target-cohort-signature b{font-size:15px;color:#164b3f}
+@media(max-width:900px){.target-cohort-tools{grid-template-columns:1fr;min-width:100%}.target-cohort-heading{align-items:flex-start;flex-direction:column}}
+@media print{.target-cohort-tools,.target-cohort-heading button{display:none!important}.target-cohort-results{border:0;padding:0}.target-cohort-sheet{break-inside:avoid}.target-cohort-signature{break-inside:avoid}}
+
+.target-cohort-distribution{margin:12px 0 18px}.target-cohort-distribution table{width:100%;border-collapse:collapse}.target-cohort-distribution th,.target-cohort-distribution td{padding:8px;border:1px solid #dce5df;text-align:right;font-size:11px}
