@@ -63,13 +63,13 @@ module.exports=function({app,q,one,all,auth,role,error,wrap,courseAllowed,extern
   const worker=async()=>{while(true){const i=cursor++;if(i>=stored.length)return;const m=stored[i];try{
    const k=`${m.source_id}:${m.gid}:${Math.max(1,Number(m.header_row)||1)}`;let pending=byTab.get(k);if(!pending){pending=readTargetData(m,false);byTab.set(k,pending)}
    const shared=await pending,data=await targetRows(m,false,shared);
-   if(data.status==='review'){diagnostics.review++;return}
-   if(data.status==='not-found'||data.status==='mapping-required'){diagnostics.not_found++;return}
-   if(data.status!=='matched'||!data.matched_name)return;
+   if(data.status==='review'){diagnostics.review++;continue}
+   if(data.status==='not-found'||data.status==='mapping-required'){diagnostics.not_found++;continue}
+   if(data.status!=='matched'||!data.matched_name)continue;
    diagnostics.matched++;
    const region=String(data.region||'غير محدد').trim(),regionNorm=normalizeRegion(region);
    if(region&&region!=='غير محدد'&&!diagnostics.region_values.includes(region))diagnostics.region_values.push(region);
-   if(!regionKeys.some(r=>regionNorm.includes(r)||r.includes(regionNorm))){diagnostics.region_mismatch++;return}
+   if(!regionKeys.some(r=>regionNorm.includes(r)||r.includes(regionNorm))){diagnostics.region_mismatch++;continue}
    const courses=data.courses||[],hasCourse=courses.some(c=>{const courseName=normalize(c.name);return !!courseName&&(courseName.includes(wanted)||wanted.includes(courseName))});
    if(hasCourse)diagnostics.already_course++;
    let saved={};try{saved=JSON.parse(m.mapping_json||'{}')}catch{}
@@ -77,6 +77,7 @@ module.exports=function({app,q,one,all,auth,role,error,wrap,courseAllowed,extern
    resolved[i]={name:data.matched_name,region,department,phone:String(data.employee?.phone||saved.employee?.phone||''),source_id:m.source_id,key:personNorm(data.matched_name),courses,hasCourse};
   }catch(e){console.warn('[Target Cohorts] skipped record:',e.message)}}};
   await Promise.all(Array.from({length:Math.min(4,stored.length)},worker));
+  console.info('[Target Cohorts] processing summary:',{group,course:courseQuery,requested_regions:regions,...diagnostics});
   const unique=new Map();for(const x of resolved.filter(Boolean)){const old=unique.get(x.key);if(!old)unique.set(x.key,x);else{old.courses=[...(old.courses||[]),...(x.courses||[])];old.hasCourse=old.hasCourse||x.hasCourse;if(!old.phone&&x.phone)old.phone=x.phone;if((!old.department||old.department==='إدارة غير محددة')&&x.department)old.department=x.department}}
   const population=new Map(),pools=new Map();for(const x of unique.values()){const k=x.region+'|||'+x.department;population.set(k,(population.get(k)||0)+1);if(!x.hasCourse){if(!pools.has(k))pools.set(k,[]);pools.get(k).push(x)}}
   const crypto=require('crypto');const shuffle=a=>{for(let i=a.length-1;i>0;i--){const j=crypto.randomInt(i+1);[a[i],a[j]]=[a[j],a[i]]}return a};for(const a of pools.values())shuffle(a);
