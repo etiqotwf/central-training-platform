@@ -1,0 +1,14 @@
+# Render Blueprint settings for Central Training Platform
+# Existing services must be updated manually in Dashboard or synced as a Blueprint.
+services:
+  - type: web
+    name: central-training-platform
+    runtime: node
+    plan: free
+    buildCommand: npm ci
+    startCommand: npm start
+    healthCheckPath: /api/health
+    autoDeploy: false
+    envVars:
+      - key: NODE_ENV
+        value: production
