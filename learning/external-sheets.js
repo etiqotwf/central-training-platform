@@ -57,37 +57,50 @@ module.exports=function({app,q,one,all,auth,role,error,wrap,courseAllowed,extern
   const regions=String(req.body?.regions||'').split('-').map(x=>x.trim()).filter(Boolean);if(!regions.length)error('اكتب إقليمًا واحدًا على الأقل، وافصل بين الأقاليم بعلامة (-).');
   const normalize=v=>norm(String(v||'')).replace(/[ـ\s\-_.،,؛;:/\\]/g,'');
   const wanted=normalize(courseQuery),normalizeRegion=v=>normalize(v).replace(/^(اقليم|منطقه|المنطقه|قطاع|القطاع)/,'').replace(/[ء]/g,''),regionKeys=regions.map(normalizeRegion).filter(Boolean);
+  // The target-group members are the nomination pool. The linked Google Sheet is
+  // queried only to determine whether each target person already attended this course.
   const stored=all('SELECT m.*,s.spreadsheet_id,s.course_id FROM target_group_members m LEFT JOIN external_sheet_sources s ON s.id=m.source_id WHERE m.group_key=?',group).filter(m=>m.spreadsheet_id&&(req.session.user.role==='admin'||allowed(m,req.session.user)));
   const byTab=new Map(),resolved=new Array(stored.length);let cursor=0;
-  const diagnostics={total:stored.length,matched:0,review:0,not_found:0,region_mismatch:0,already_course:0,region_values:[]};
+  const diagnostics={total:stored.length,matched:0,review:0,not_found:0,unverified:0,region_mismatch:0,already_course:0,region_values:[]};
   const worker=async()=>{while(true){const i=cursor++;if(i>=stored.length)return;const m=stored[i];try{
    const k=`${m.source_id}:${m.gid}:${Math.max(1,Number(m.header_row)||1)}`;let pending=byTab.get(k);if(!pending){pending=readTargetData(m,false);byTab.set(k,pending)}
    const shared=await pending,data=await targetRows(m,false,shared);
-   if(data.status==='review'){diagnostics.review++;continue}
-   if(data.status==='not-found'||data.status==='mapping-required'){diagnostics.not_found++;continue}
-   if(data.status!=='matched'||!data.matched_name)continue;
-   diagnostics.matched++;
-   const region=String(data.region||'غير محدد').trim(),regionNorm=normalizeRegion(region);
-   if(region&&region!=='غير محدد'&&!diagnostics.region_values.includes(region))diagnostics.region_values.push(region);
-   if(!regionKeys.some(r=>regionNorm.includes(r)||r.includes(regionNorm))){diagnostics.region_mismatch++;continue}
-   const courses=data.courses||[],hasCourse=courses.some(c=>{const courseName=normalize(c.name);return !!courseName&&(courseName.includes(wanted)||wanted.includes(courseName))});
-   if(hasCourse)diagnostics.already_course++;
    let saved={};try{saved=JSON.parse(m.mapping_json||'{}')}catch{}
-   const department=String(data.employee?.department||saved.employee?.department||data.department||'إدارة غير محددة').trim()||'إدارة غير محددة';
-   resolved[i]={name:data.matched_name,region,department,phone:String(data.employee?.phone||saved.employee?.phone||''),source_id:m.source_id,key:personNorm(data.matched_name),courses,hasCourse};
-  }catch(e){console.warn('[Target Cohorts] skipped record:',e.message)}}};
+   const targetEmployee=saved.employee&&typeof saved.employee==='object'?saved.employee:{};
+   if(data.status==='review'){diagnostics.review++;continue}
+   if(data.status==='not-found'){diagnostics.not_found++}
+   else if(data.status==='matched'){diagnostics.matched++}
+   else {diagnostics.unverified++;continue}
+   const hasCourse=(data.status==='matched'?(data.courses||[]):[]).some(c=>{const courseName=normalize(c.name);return !!courseName&&(courseName.includes(wanted)||wanted.includes(courseName))});
+   if(hasCourse)diagnostics.already_course++;
+   const dbEmployee=data.employee&&typeof data.employee==='object'?data.employee:{};
+   const region=String(targetEmployee.region||targetEmployee.region_name||saved.region||data.region||saved.source_sheet_name||data.tab?.title||'غير محدد').trim()||'غير محدد';
+   if(region&&region!=='غير محدد'&&!diagnostics.region_values.includes(region))diagnostics.region_values.push(region);
+   if(!regionKeys.some(r=>{const rn=normalizeRegion(region);return rn&& (rn.includes(r)||r.includes(rn))})){diagnostics.region_mismatch++;continue}
+   const department=String(targetEmployee.department||saved.department||dbEmployee.department||data.department||'إدارة غير محددة').trim()||'إدارة غير محددة';
+   // Keep the original target-list name and target-list employee metadata. Never
+   // substitute the matched database row as the nominated person.
+   resolved[i]={name:String(m.entered_name||'').trim(),region,department,phone:String(targetEmployee.phone||dbEmployee.phone||''),source_id:m.source_id,key:personNorm(m.entered_name),courses:data.courses||[],hasCourse,status:data.status};
+  }catch(e){diagnostics.unverified++;console.warn('[Target Cohorts] skipped target member:',e.message)}}};
   await Promise.all(Array.from({length:Math.min(4,stored.length)},worker));
   console.info('[Target Cohorts] processing summary:',{group,course:courseQuery,requested_regions:regions,...diagnostics});
-  const unique=new Map();for(const x of resolved.filter(Boolean)){const old=unique.get(x.key);if(!old)unique.set(x.key,x);else{old.courses=[...(old.courses||[]),...(x.courses||[])];old.hasCourse=old.hasCourse||x.hasCourse;if(!old.phone&&x.phone)old.phone=x.phone;if((!old.department||old.department==='إدارة غير محددة')&&x.department)old.department=x.department}}
-  const population=new Map(),pools=new Map();for(const x of unique.values()){const k=x.region+'|||'+x.department;population.set(k,(population.get(k)||0)+1);if(!x.hasCourse){if(!pools.has(k))pools.set(k,[]);pools.get(k).push(x)}}
-  const crypto=require('crypto');const shuffle=a=>{for(let i=a.length-1;i>0;i--){const j=crypto.randomInt(i+1);[a[i],a[j]]=[a[j],a[i]]}return a};for(const a of pools.values())shuffle(a);
-  // Limit nominations to 20% of each administration's represented target-group population.
-  const totalCaps=new Map([...population.entries()].map(([k,n])=>[k,Math.min(pools.get(k)?.length||0,Math.max(1,Math.ceil(n*.20)))]));
-  const primaryCaps=new Map([...totalCaps.entries()].map(([k,n])=>[k,Math.ceil(n/2)]));
-  const allocate=(poolMap,limit,caps)=>{const counts=[...poolMap.entries()].map(([key,arr])=>({key,arr,quota:0,exact:Math.min(arr.length,caps.get(key)||0)})).filter(x=>x.exact>0);const total=counts.reduce((n,x)=>n+x.exact,0),target=Math.min(limit,total);if(!target)return [];for(const x of counts){const raw=target*x.exact/total;x.quota=Math.floor(raw);x.frac=raw-x.quota}let left=target-counts.reduce((n,x)=>n+x.quota,0);counts.sort((a,b)=>b.frac-a.frac||a.key.localeCompare(b.key,'ar'));for(let i=0;left>0&&i<counts.length;i++){if(counts[i].quota<x.exact){counts[i].quota++;left--}}const out=[];for(const x of counts){out.push(...x.arr.splice(0,x.quota))}return shuffle(out)};
-  const primary=allocate(pools,20,primaryCaps);const backupCaps=new Map([...totalCaps.entries()].map(([k,n])=>[k,Math.max(0,n-primary.filter(x=>(x.region+'|||'+x.department)===k).length)]));const backup=allocate(pools,20,backupCaps);
-  const format=(a)=>a.map((x,i)=>({...x,serial:i+1}));
-  res.set('Cache-Control','private, no-store');res.json({ok:true,course:courseQuery,regions,eligible:[...unique.values()].filter(x=>!x.hasCourse).length,eligible_population:unique.size,diagnostics:{...diagnostics,already_course:[...unique.values()].filter(x=>x.hasCourse).length,region_values:diagnostics.region_values.sort((a,b)=>a.localeCompare(b,'ar'))},quota_percent:20,primary:format(primary),backup:format(backup),shortage:{primary:Math.max(0,20-primary.length),backup:Math.max(0,20-backup.length)},distribution:[...new Set([...primary,...backup].map(x=>x.region+'|||'+x.department))].map(k=>{const [region,department]=k.split('|||');return {region,department,represented:population.get(k)||0,quota:totalCaps.get(k)||0,primary:primary.filter(x=>x.region===region&&x.department===department).length,backup:backup.filter(x=>x.region===region&&x.department===department).length}})});
+  const unique=new Map();for(const x of resolved.filter(Boolean)){if(!x.key)continue;const old=unique.get(x.key);if(!old)unique.set(x.key,x);else{old.courses=[...(old.courses||[]),...(x.courses||[])];old.hasCourse=old.hasCourse||x.hasCourse;if(!old.phone&&x.phone)old.phone=x.phone;if((!old.department||old.department==='إدارة غير محددة')&&x.department)old.department=x.department;if((!old.region||old.region==='غير محدد')&&x.region)old.region=x.region}}
+  const population=new Map(),pools=new Map();
+  for(const x of unique.values()){
+   const k=x.region+'|||'+x.department;population.set(k,(population.get(k)||0)+1);
+   if(!x.hasCourse){if(!pools.has(k))pools.set(k,[]);pools.get(k).push(x)}
+  }
+  const poolsOriginal=new Map([...pools.entries()].map(([k,arr])=>[k,arr.length]));
+  const crypto=require('crypto'),shuffle=a=>{for(let i=a.length-1;i>0;i--){const j=crypto.randomInt(i+1);[a[i],a[j]]=[a[j],a[i]]}return a};
+  for(const a of pools.values())shuffle(a);
+  // Fair round-robin across target-list departments; no 20% cap may shrink a sheet.
+  const allocate=(poolMap,limit)=>{const entries=[...poolMap.entries()].filter(([,arr])=>arr.length).sort((a,b)=>a[0].localeCompare(b[0],'ar'));const out=[];while(out.length<limit&&entries.some(([,arr])=>arr.length)){for(const [,arr] of entries){if(out.length>=limit)break;if(arr.length)out.push(arr.shift())}}return out};
+  const primary=allocate(pools,20),backup=allocate(pools,20);
+  const format=a=>a.map((x,i)=>({...x,serial:i+1}));
+  const selected=[...primary,...backup];
+  const distribution=[...new Set(selected.map(x=>x.region+'|||'+x.department))].map(k=>{const [region,department]=k.split('|||');return {region,department,represented:population.get(k)||0,eligible:uniqueValuesEligibleCount(k),primary:primary.filter(x=>x.region===region&&x.department===department).length,backup:backup.filter(x=>x.region===region&&x.department===department).length}});
+  function uniqueValuesEligibleCount(key){return poolsOriginal.get(key)||0}
+  res.set('Cache-Control','private, no-store');res.json({ok:true,course:courseQuery,regions,eligible:[...unique.values()].filter(x=>!x.hasCourse).length,eligible_population:unique.size,diagnostics:{...diagnostics,already_course:[...unique.values()].filter(x=>x.hasCourse).length,region_values:diagnostics.region_values.sort((a,b)=>a.localeCompare(b,'ar'))},primary:format(primary),backup:format(backup),shortage:{primary:Math.max(0,20-primary.length),backup:Math.max(0,20-backup.length)},distribution});
  }));
  app.get('/api/target-groups',auth,role('admin','trainer'),wrap(async(req,res)=>{const group=req.query.group;if(!['technicians','new_engineers'].includes(group))error('الفئة غير صحيحة.');const members=all('SELECT * FROM target_group_members WHERE group_key=? ORDER BY created_at DESC,id DESC',group);if(req.query.refresh==='1'){const seen=new Set();for(const m of members){const src=one('SELECT spreadsheet_id FROM external_sheet_sources WHERE id=?',m.source_id);if(src){const key=src.spreadsheet_id+':'+m.gid;if(!seen.has(key)){cache.delete(key);seen.add(key)}}}}const visible=members.filter(m=>{const linked=one('SELECT * FROM external_sheet_sources WHERE id=?',m.source_id);return linked&&allowed(linked,req.session.user)});const prepared=new Map(),result=new Array(visible.length),wantedDepartment=String(req.query.department||'').trim(),wantedRegion=String(req.query.region||'').trim();let cursor=0;const worker=async()=>{while(true){const index=cursor++;if(index>=visible.length)return;const m=visible[index];try{const src=one('SELECT spreadsheet_id FROM external_sheet_sources WHERE id=?',m.source_id);const key=src?`${src.spreadsheet_id}:${m.gid}:${Math.max(1,Number(m.header_row)||1)}`:`missing:${m.source_id}:${m.gid}`;let pending=prepared.get(key);if(!pending){pending=readTargetData(m,false);prepared.set(key,pending)}const shared=await pending;let employee={};try{employee=JSON.parse(m.mapping_json||'{}').employee||{}}catch{}if(wantedDepartment&&employee.department&&String(employee.department).trim()!==wantedDepartment){result[index]=null;continue}result[index]={id:m.id,entered_name:m.entered_name,source_id:m.source_id,...await targetRows(m,false,shared)}}catch(e){result[index]={id:m.id,entered_name:m.entered_name,source_id:m.source_id,status:'error',error:e.message,courses:[]}}}};await Promise.all(Array.from({length:Math.min(3,visible.length)},worker));const filteredResult=result.filter(m=>m&&(!wantedDepartment||String(m.employee?.department||m.department||'إدارة غير محددة').trim()===wantedDepartment)&&(!wantedRegion||String(m.region||m.source_sheet_name||'غير محدد').trim()===wantedRegion));const heap=process.memoryUsage();if(heap.heapUsed>180*1024*1024)console.warn('[MemoryWatch] target-groups heapUsedMB='+Math.round(heap.heapUsed/1048576)+' rssMB='+Math.round(heap.rss/1048576)+' members='+result.length);res.set('Cache-Control','private, no-store');res.json({members:filteredResult,updated_at:new Date().toISOString()})}));
  app.post('/api/target-groups/:id/confirm',auth,role('admin','trainer'),wrap(async(req,res)=>{const m=one('SELECT * FROM target_group_members WHERE id=?',Number(req.params.id));if(!m)error('السجل غير موجود.',404);const linked=one('SELECT * FROM external_sheet_sources WHERE id=?',m.source_id);if(!linked||!allowed(linked,req.session.user))error('ليس لديك صلاحية مراجعة هذا السجل.',403);const name=String(req.body?.matched_name||'').trim();if(!name)error('اختر اسم المطابقة.');const data=await targetRows({...m,matched_name:''},true);if(!(data.candidates||[]).some(c=>personNorm(c.name)===personNorm(name)))error('الاسم المختار ليس ضمن اقتراحات المطابقة الحالية.');q('UPDATE target_group_members SET matched_name=? WHERE id=?',name,m.id);await flush();res.json({ok:true})}));
